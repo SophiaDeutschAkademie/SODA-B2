@@ -330,104 +330,192 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
     new MutationObserver(sync).observe(r, { attributes: true, attributeFilter: ['data-page'] });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
   }
-  /* Arbeitsblatt: 작성 칸에 쓴 글이 칸 너비를 넘으면 넘친 부분을 아래 줄로 옮겨 이어 쓰게 한다.
-     마지막 줄에서 넘치면 그 아래에 빈 줄을 한 칸 만든다 (챕터 안에서 실행) */
+  /* Arbeitsblatt: 답 쓰는 줄(한 줄 입력 칸 묶음)을 텍스트 박스 하나로 바꾼다 (챕터 안에서 실행).
+     - 박스는 내용이 넘치면 아래로 자동으로 커진다. 답 전체가 한 박스에 있으므로 앞에 글자를 넣어도 다음 칸으로 넘어가지 않고,
+       답 전체를 한 번에 선택해 복사할 수 있다.
+     - 원래 입력 칸은 숨긴 채 저장용으로 남긴다. 박스의 글을 문단(Enter 로 나눈 줄)마다 한 칸씩 넣고 input 이벤트를 보내
+       챕터의 자동 저장을 그대로 쓴다. 칸 수보다 문단이 많으면 남는 문단은 예전 추가 줄과 같은 자리(soda-xl|…)에 저장한다.
+     - 예전 방식(칸 너비에서 잘라 여러 줄에 나눠 저장)으로 쓴 답은 불러올 때 이어 붙여 보여 주고, 저장된 값은 그 박스를 고칠 때 새 방식으로 바꾼다.
+       새 방식으로 저장한 묶음 번호는 soda-xl|… 의 "p" 에 적어 둔다. */
   function sodaXL() {
     if (window.__sodaXL) return; window.__sodaXL = 1;
     function init() {
-      var A = document.getElementById('v-arb'); if (!A) return;
+      var A = document.getElementById('v-arb'); if (!A || A.querySelector('.soda-xw')) return;
       var SEL = 'input.answer-line, input.write-line';
       var ey = A.querySelector('.tp-eyebrow'), hh = A.querySelector('.tp-h');
       var KEY = 'soda-xl|' + (ey ? ey.textContent : '') + '|' + (hh ? hh.textContent : '').replace(/\s+/g, ' ').trim();
-      var parents = [], badge = document.getElementById('saveBadge'), bt, composing = false;
-      Array.prototype.forEach.call(A.querySelectorAll(SEL), function (el) { var p = el.parentNode; if (parents.indexOf(p) < 0) parents.push(p); });
+      var badge = document.getElementById('saveBadge'), bt, groups = [], parents = [], keep = {}, flagged = {}, lastXL = null, cv = null, was = false;
       function isLine(c) { return c.matches && c.matches(SEL); }
-      function lines(p) { return Array.prototype.filter.call(p.children, isLine); }
-      function extras(p) { return lines(p).filter(function (c) { return c.classList.contains('soda-xl'); }); }
-      function mark(p) { extras(p).forEach(function (c) { c.classList.toggle('xl-empty', !c.value); }); }
-      function add(p) {
-        var ls = lines(p), last = ls[ls.length - 1], n = document.createElement('input');
-        n.type = 'text'; n.className = last.className.replace(/\bsoda-xl\b|\bxl-empty\b|\bxl-g\b/g, '').trim() + ' soda-xl xl-empty';
-        n.setAttribute('autocomplete', 'off'); n.setAttribute('autocapitalize', 'off'); n.spellcheck = false;
-        try { if (window.getComputedStyle(p).display === 'grid') n.classList.add('xl-g'); } catch (e) {}
-        last.parentNode.insertBefore(n, last.nextSibling);
-        return n;
+      function flash() { if (!badge) return; badge.classList.add('show'); clearTimeout(bt); bt = setTimeout(function () { badge.classList.remove('show'); }, 1200); }
+      Array.prototype.forEach.call(A.querySelectorAll(SEL), function (el) { var p = el.parentNode; if (parents.indexOf(p) < 0) parents.push(p); });
+      var saved = null;
+      try { lastXL = localStorage.getItem(KEY); saved = JSON.parse(lastXL || '{}'); } catch (e) {}
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) saved = {};
+      if (Array.isArray(saved.p)) saved.p.forEach(function (i) { flagged[i] = 1; });
+      /* 지금 화면에 없는 묶음의 값은 건드리지 않고 그대로 둔다 */
+      Object.keys(saved).forEach(function (k) { if (k !== 'p' && !(/^\d+$/.test(k) && +k < parents.length && Array.isArray(saved[k]))) keep[k] = saved[k]; });
+
+      /* 끝에 폭 없는 글자를 하나 붙여 마지막 빈 줄도 높이를 갖게 한다 */
+      function mirror(g) { var v = g.t.value; g.mt.data = v + String.fromCharCode(8203); g.w.classList.toggle('xl-has', !!v); g.p.classList.toggle('soda-xon', !!v); }
+      /* 박스 높이는 박스 안에 깔아 둔 보이지 않는 같은 글(.soda-xm)이 정하고, 입력 칸은 그 위에 박스 크기 그대로 겹친다.
+         브라우저 차이로 입력 칸의 글이 더 길게 나오면 그만큼 더 키운다 */
+      function fit(g) {
+        var t = g.t;
+        if (g.w.style.minHeight) g.w.style.minHeight = '';
+        if (t.scrollHeight > t.clientHeight + 1) g.w.style.minHeight = (t.scrollHeight + (g.w.offsetHeight - g.w.clientHeight)) + 'px';
+        if (t.scrollTop) t.scrollTop = 0;
       }
-      function save() {
-        var d = {}, any = false;
-        parents.forEach(function (p, i) {
-          var v = extras(p).map(function (c) { return c.value; });
-          while (v.length && !v[v.length - 1].trim()) v.pop();
-          if (v.length) { d[i] = v; any = true; }
+      function saveXL() {
+        var d = {}, pf = [], k, s;
+        for (k in keep) if (Object.prototype.hasOwnProperty.call(keep, k)) d[k] = keep[k];
+        groups.forEach(function (g) {
+          var ex = g.extra.slice();
+          while (ex.length && !ex[ex.length - 1].trim()) ex.pop();
+          if (ex.length) d[g.i] = ex;
+          if (g.para) pf.push(g.i);
         });
-        try { if (any) localStorage.setItem(KEY, JSON.stringify(d)); else localStorage.removeItem(KEY); } catch (e) {}
-        if (badge) { badge.classList.add('show'); clearTimeout(bt); bt = setTimeout(function () { badge.classList.remove('show'); }, 1200); }
+        if (pf.length) d.p = pf;
+        s = Object.keys(d).length ? JSON.stringify(d) : null;
+        if (s === lastXL) return false;
+        lastXL = s;
+        try { if (s === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, s); } catch (e) {}
+        return true;
       }
-      function groupOf(el) { if (!el || !isLine(el)) return null; var p = el.parentNode; return parents.indexOf(p) < 0 ? null : p; }
-      function fits(el) { return el.scrollWidth <= el.clientWidth + 1; }
-      /* 칸을 넘친 글을 단어 단위로 잘라 아래 줄 앞에 붙인다. 아래 줄도 넘치면 그 다음 줄로 이어진다 */
-      function wrap(el) {
-        var p = groupOf(el); if (!p || fits(el)) return;
-        var v = el.value, atEnd = document.activeElement === el && el.selectionStart === v.length;
-        var head = null, rest = '', k = v.lastIndexOf(' ');
-        while (k > 0) {
-          el.value = v.slice(0, k);
-          if (fits(el)) { head = v.slice(0, k).replace(/\s+$/, ''); rest = v.slice(k + 1).replace(/^\s+/, ''); break; }
-          k = v.lastIndexOf(' ', k - 1);
+      /* 박스의 글 → 숨긴 입력 칸(문단마다 한 칸) → 챕터의 자동 저장 */
+      function commit(g) {
+        var ps = g.t.value.replace(/\r\n?/g, '\n').split('\n'), n = g.lines.length, ch = [];
+        while (ps.length && !ps[ps.length - 1].trim()) ps.pop();
+        while (ps.length && !ps[0].trim()) ps.shift();
+        g.lines.forEach(function (el, i) { var v = i < ps.length ? ps[i] : ''; if (el.value !== v) { el.value = v; ch.push(el); } });
+        g.extra = ps.slice(n); g.para = ps.length > 0;
+        ch.forEach(function (el) { el.dispatchEvent(new Event('input', { bubbles: true })); });
+        if (saveXL() && !ch.length) flash();
+      }
+      function edited(g) { g.dirty = true; g.raw = null; mirror(g); fit(g); commit(g); }
+      /* 예전 방식으로 저장된 줄 잇기. 칸이 넘쳐 잘린 줄은 한 문단으로 잇고, 일부러 바꾼 줄은 그대로 둔다.
+         - 윗줄에 아랫줄 첫 낱말이 지금 너비에서도 들어가지 않으면 잘린 줄이다.
+         - 쓴 기기나 화면 너비가 지금과 다르면 그 답의 가장 긴 줄을 그때의 칸 너비로 본다: 윗줄에 다음 낱말을 붙이면 그보다 길어지고
+           윗줄이 문장 끝(. ! ? … : ;)이 아니면 잘린 줄이다. 그렇게 잘린 줄이 하나라도 있는 답에서는 문장 끝에서 꽉 찬 줄도 잇는다.
+         - 너무 짧은 줄(240px 미만, 가장 좁은 핸드폰 칸보다 짧음)은 잘린 줄로 보지 않는다. */
+      function unwrap(g) {
+        var r = g.raw, W = g.w.getBoundingClientRect().width - 8;
+        if (!r || g.dirty) { g.raw = null; return; }
+        if (!(W > 60)) return;                     /* 지금은 화면에 없다: 다시 보일 때 잇는다 */
+        g.raw = null;
+        var cs = window.getComputedStyle(g.t), END = /[.!?…:;]["'”“»«)\]]*$/;
+        var mg = 240, soft = [], full = [], strong = false, out = r[0], i, a, b, x, f;
+        if (!cv) cv = document.createElement('canvas').getContext('2d');
+        cv.font = [cs.fontStyle, cs.fontWeight, cs.fontSize, cs.fontFamily].join(' ');
+        r.forEach(function (v) { mg = Math.max(mg, cv.measureText(v.replace(/\s+$/, '')).width); });
+        for (i = 1; i < r.length; i++) {
+          a = r[i - 1].replace(/\s+$/, ''); b = r[i].replace(/^\s+/, '');
+          if (!a || !b) { soft.push(false); full.push(false); continue; }
+          x = cv.measureText(a + ' ' + b.split(/\s+/)[0]).width; f = x > mg - 1;
+          soft.push(x > W - 3 || (f && !END.test(a))); full.push(f);
+          if (f && !END.test(a)) strong = true;
         }
-        if (head === null) {
-          var n = v.length - 1;
-          while (n > 1) { el.value = v.slice(0, n); if (fits(el)) break; n--; }
-          head = v.slice(0, n); rest = v.slice(n);
+        for (i = 1; i < r.length; i++) {
+          if (soft[i - 1] || (strong && full[i - 1])) out = out.replace(/\s+$/, '') + ' ' + r[i].replace(/^\s+/, '');
+          else out += '\n' + r[i];
         }
-        el.value = head;
-        var ls = lines(p), next = ls[ls.indexOf(el) + 1] || add(p);
-        if (rest) next.value = rest + (next.value ? ' ' + next.value : '');
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        next.dispatchEvent(new Event('input', { bubbles: true }));
-        if (atEnd) { next.focus(); try { next.setSelectionRange(rest.length, rest.length); } catch (e) {} }
+        if (out !== g.t.value) { g.t.value = out; mirror(g); fit(g); }
       }
-      function after(el) {
-        var p = groupOf(el); if (!p) return;
-        if (!composing) wrap(el);
-        mark(p);
-        if (extras(p).length) save();
+      /* 박스가 화면에 보이고 글꼴이 준비된 뒤에 잇는다 (너비를 재야 하므로) */
+      function later(g) {
+        if (g.wait || !g.raw || !(g.w.getBoundingClientRect().width > 60)) return;
+        g.wait = true;
+        var done = false, run = function () { if (done) return; done = true; g.wait = false; try { unwrap(g); } catch (e) { g.raw = null; } };
+        try {
+          var cs = window.getComputedStyle(g.t), f = [cs.fontStyle, cs.fontWeight, cs.fontSize, cs.fontFamily].join(' ');
+          if (document.fonts && document.fonts.load) document.fonts.load(f, g.t.value).then(run, run); else run();
+        } catch (e) { run(); }
+        setTimeout(run, 2500);
       }
-      A.addEventListener('input', function (e) { if (e.isComposing) { var p = groupOf(e.target); if (p) { mark(p); if (extras(p).length) save(); } return; } after(e.target); });
-      A.addEventListener('compositionstart', function () { composing = true; });
-      A.addEventListener('compositionend', function (e) { composing = false; var t = e.target; setTimeout(function () { if (!composing) after(t); }, 0); });
-      A.addEventListener('focusout', function (e) { composing = false; after(e.target); });
-      A.addEventListener('keydown', function (e) {
-        if (e.key !== 'Enter' || e.isComposing) return;
-        var p = groupOf(e.target); if (!p) return;
-        e.preventDefault();
-        var ls = lines(p), i = ls.indexOf(e.target);
-        if (i === ls.length - 1) { if (!e.target.value.trim()) return; add(p); ls = lines(p); }
-        ls[i + 1].focus();
+      function build(g) {
+        var first = g.lines[0], n = g.lines.length, cs = window.getComputedStyle(first), cl = window.getComputedStyle(g.lines[n - 1]);
+        var h = parseFloat(cs.height), w = document.createElement('div'), t = document.createElement('textarea'), m = document.createElement('div'), lab, vals;
+        if (!(h > 0)) h = 32;
+        w.className = 'soda-xw'; t.className = 'soda-xt'; m.className = 'soda-xm'; m.setAttribute('aria-hidden', 'true');
+        w.style.setProperty('--xl-min', Math.round(h * n) + 'px');
+        w.style.setProperty('--xl-rows', String(n)); g.p.style.setProperty('--xl-rows', String(n));
+        w.style.margin = [cs.marginTop, cs.marginRight, cl.marginBottom, cs.marginLeft].join(' ');
+        t.rows = 1;
+        ['lang', 'autocomplete', 'autocapitalize', 'autocorrect', 'inputmode', 'enterkeyhint', 'placeholder', 'spellcheck'].forEach(function (a) { var v = first.getAttribute(a); if (v !== null) t.setAttribute(a, v); });
+        if (!t.hasAttribute('lang')) t.setAttribute('lang', 'de');
+        if (!t.hasAttribute('autocomplete')) t.setAttribute('autocomplete', 'off');
+        if (!t.hasAttribute('spellcheck')) t.setAttribute('spellcheck', 'false');
+        lab = first.getAttribute('aria-label') || '답 쓰기'; if (n > 1) lab = lab.replace(/\s*\d+$/, '');
+        t.setAttribute('aria-label', lab);
+        if (first.disabled) t.disabled = true;
+        if (first.readOnly) t.readOnly = true;
+        g.mt = document.createTextNode('');
+        m.appendChild(g.mt); w.appendChild(t); w.appendChild(m);
+        g.w = w; g.t = t; g.m = m; w.__sodaG = g;
+        vals = g.lines.map(function (el) { return el.value; }).concat(g.extra);
+        while (vals.length && !vals[vals.length - 1].trim()) vals.pop();
+        while (vals.length && !vals[0].trim()) vals.shift();
+        t.value = vals.join('\n');
+        if (!g.para && vals.length > 1) g.raw = vals;
+        mirror(g);
+        t.addEventListener('input', function () { edited(g); });
+        g.p.insertBefore(w, first);
+        g.lines.forEach(function (el) { el.classList.add('soda-ml'); });
+      }
+      function undo(g) {
+        try { if (g.w && g.w.parentNode) g.w.parentNode.removeChild(g.w); } catch (e) {}
+        g.lines.forEach(function (el) { el.classList.remove('soda-ml'); });
+        g.p.classList.remove('soda-xon'); g.w = g.t = g.m = null; g.raw = null;
+      }
+      parents.forEach(function (p, i) {
+        var g = { i: i, p: p, lines: Array.prototype.filter.call(p.children, isLine), extra: Array.isArray(saved[i]) ? saved[i].map(String) : [], para: !!flagged[i], raw: null, dirty: false, wait: false, w: null };
+        groups.push(g);
+        try { build(g); } catch (e) { undo(g); }
       });
-      var clr = document.getElementById('abClear');
-      if (clr) clr.addEventListener('click', function () {
-        setTimeout(function () {
-          var filled = Array.prototype.some.call(A.querySelectorAll(SEL), function (c) { return !c.classList.contains('soda-xl') && c.value; });
-          if (filled) return;
-          parents.forEach(function (p) { extras(p).forEach(function (c) { c.parentNode.removeChild(c); }); });
-          try { localStorage.removeItem(KEY); } catch (e) {}
-        }, 0);
-      });
+      /* 박스 너비가 바뀌거나(창 크기, 글씨 크기) 학습지가 처음 화면에 나올 때 높이를 다시 맞추고, 예전 방식 답을 잇는다 */
+      var live = groups.filter(function (g) { return !!g.w; });
+      function all() { live.forEach(function (g) { if (!g.w) return; fit(g); if (g.raw) later(g); }); }
       try {
-        var saved = JSON.parse(localStorage.getItem(KEY) || '{}');
-        Object.keys(saved).forEach(function (i) {
-          var p = parents[+i]; if (!p || !Array.isArray(saved[i])) return;
-          saved[i].forEach(function (v) { var n = add(p); n.value = String(v); });
-          mark(p);
+        var ro = new ResizeObserver(function (es) {
+          es.forEach(function (e) { var g = e.target.__sodaG; if (!g || !g.w) return; fit(g); if (g.raw) later(g); });
         });
-      } catch (e) {}
+        live.forEach(function (g) { ro.observe(g.w); });
+      } catch (e) {
+        window.addEventListener('resize', all); A.addEventListener('focusin', all); all();
+      }
+      /* 「답안 지우기」: 챕터가 입력 칸을 비운 뒤(확인을 누른 경우)에 박스와 추가로 저장한 문단도 비운다 */
+      function anyOrig() { return groups.some(function (g) { return g.lines.some(function (el) { return !!el.value; }); }); }
+      var clr = document.getElementById('abClear');
+      if (clr) {
+        document.addEventListener('click', function (e) { var x = e.target; if (x && x.closest && x.closest('#abClear')) was = anyOrig(); }, true);
+        clr.addEventListener('click', function () {
+          var w0 = was; was = false;
+          setTimeout(function () {
+            if (!w0 || anyOrig()) return;
+            groups.forEach(function (g) { g.extra = []; g.para = false; g.raw = null; g.dirty = false; if (g.w) { g.t.value = ''; mirror(g); fit(g); } });
+            keep = {}; lastXL = null;
+            try { localStorage.removeItem(KEY); } catch (e) {}
+          }, 0);
+        });
+      }
     }
     if (document.readyState === 'complete') init(); else window.addEventListener('load', init);
   }
-  var NAV_XL_CSS = '.topnav{transition:transform .25s ease}' + '#v-exp .ex-bar,#v-arb .ab-tools,.section-nav{transition:top .25s ease}' + 'html.soda-nav-hidden #v-exp .ex-bar,html.soda-nav-hidden #v-arb .ab-tools,html.soda-nav-hidden .section-nav{top:0!important}' + 'html.soda-nav-hidden .topnav{transform:translateY(-100%)}' + 'html.soda-arb-flow .topnav,html.soda-arb-flow #v-arb .ab-tools{position:relative!important;top:auto!important;transform:none!important;transition:none!important}' + 'html #v-arb .struktur-page .exercise-list > li > input.answer-line.soda-xl.xl-g{grid-column:1 / -1!important;grid-row:auto!important;height:8.2mm!important;min-height:0!important;margin:0 0 0 30px!important;width:auto!important;align-self:auto!important;justify-self:stretch!important;border-bottom:1px solid #D4CDBB!important}' + '@media print{#v-arb .soda-xl.xl-empty{display:none!important}}';
-  /* Explikation 본문 폭: 컴퓨터 화면(창 너비 900px 이상)에서 760px → 1080px. 화면에서만 적용하고 인쇄·핸드폰 화면은 그대로 둔다 */
-  var EXP_WIDE_CSS = '@media screen and (min-width:900px){#v-exp{--col:1080px!important}#v-exp .col,#v-exp #col{max-width:1080px!important}}';
+  /* Arbeitsblatt 텍스트 박스: 화면에서는 테두리가 있는 박스. 인쇄에서는 손으로 쓰는 줄 배치를 그대로 두고 쓴 글만 줄 위에 찍는다 */
+  var XL_CSS = [
+    '#v-arb .soda-ml{display:none!important}',
+    '#v-arb .soda-xw{display:block;position:relative;flex:1 1 100%;min-width:0;max-width:100%;min-height:var(--xl-min,38px);border:1px solid #CFC8B6;border-radius:8px;background:#fff;font-family:var(--serif,Georgia,serif);font-size:10.5pt;font-weight:600;line-height:1.6;color:var(--ochre-ink,#85571F);transition:border-color .15s,box-shadow .15s}',
+    '#v-arb .soda-xw:hover{border-color:#A9A08B}',
+    '#v-arb .soda-xw:focus-within{border-color:var(--ochre,#B87830);box-shadow:0 0 0 3px rgba(184,120,48,.16)}',
+    '#v-arb .soda-xw > .soda-xt,#v-arb .soda-xw > .soda-xm{box-sizing:border-box;min-width:0;margin:0;padding:7px 10px;border:0;font:inherit;letter-spacing:normal;color:inherit;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;text-align:left;text-indent:0;text-transform:none}',
+    '#v-arb .soda-xw > .soda-xt{display:block;position:absolute;left:0;top:0;width:100%;height:100%;resize:none;overflow:hidden;background:transparent;outline:0;border-radius:7px;box-shadow:none;-webkit-appearance:none;appearance:none}',
+    '#v-arb .soda-xw > .soda-xm{visibility:hidden;pointer-events:none;-webkit-user-select:none;user-select:none}',
+    '#v-arb .exercise-list > li > .soda-xw{margin-top:5px!important}',
+    '#v-arb .speak-write > .soda-xw{margin-top:8px!important}',
+    '@media print{#v-arb .soda-xw{border:0!important;border-radius:0!important;box-shadow:none!important;background:none!important;min-height:0!important}#v-arb .soda-xw > .soda-xt{display:none!important}#v-arb .soda-xw > .soda-xm{visibility:visible!important;padding:0 4px!important}#v-arb .soda-xw:not(.xl-has) > .soda-xm{display:none!important}#v-arb .struktur-page .exercise-list > li > .soda-xw{grid-column:1 / -1!important;grid-row:2!important;align-self:stretch!important;margin:0 0 0 30px!important;min-height:18px!important;z-index:1}#v-arb .struktur-page .exercise-list > li > .soda-xw > .soda-xm{line-height:8.2mm!important}#v-arb .struktur-page .exercise-list > li.soda-xon{min-height:auto!important}#v-arb .speak-write{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(var(--xl-rows,3),28px) auto}#v-arb .speak-write > input.soda-ml{display:block!important;grid-column:1;color:transparent!important;-webkit-text-fill-color:transparent!important}#v-arb .speak-write > input.soda-ml:nth-of-type(1){grid-row:1}#v-arb .speak-write > input.soda-ml:nth-of-type(2){grid-row:2}#v-arb .speak-write > input.soda-ml:nth-of-type(3){grid-row:3}#v-arb .speak-write > input.soda-ml:nth-of-type(4){grid-row:4}#v-arb .speak-write > input.soda-ml:nth-of-type(5){grid-row:5}#v-arb .speak-write > input.soda-ml:nth-of-type(6){grid-row:6}#v-arb .speak-write > .soda-xw{grid-column:1;grid-row:1 / -1;align-self:start;margin:-1px 0 0!important;z-index:1}#v-arb .speak-write > .soda-xw > .soda-xm{line-height:28px!important}#v-arb .speak-write > .soda-xw::after{content:"";position:absolute;left:0;right:0;top:calc(28px * var(--xl-rows,3) + 1px);bottom:-1px;background-image:linear-gradient(to bottom,transparent calc(100% - 1px),#D9D3C3 calc(100% - 1px));background-size:100% 28px}}'
+  ].join('\n');
+  var NAV_XL_CSS = '.topnav{transition:transform .25s ease}' + '#v-exp .ex-bar,#v-arb .ab-tools,.section-nav{transition:top .25s ease}' + 'html.soda-nav-hidden #v-exp .ex-bar,html.soda-nav-hidden #v-arb .ab-tools,html.soda-nav-hidden .section-nav{top:0!important}' + 'html.soda-nav-hidden .topnav{transform:translateY(-100%)}' + 'html.soda-arb-flow .topnav,html.soda-arb-flow #v-arb .ab-tools{position:relative!important;top:auto!important;transform:none!important;transition:none!important}' + XL_CSS;
+  /* Explikation 본문 폭과 Arbeitsblatt 폭: 컴퓨터 화면(창 너비 900px 이상)에서 1080px 로 같게 맞춘다. 화면에서만 적용하고 인쇄·핸드폰 화면은 그대로 둔다 */
+  var EXP_WIDE_CSS = '@media screen and (min-width:900px){#v-exp{--col:1080px!important}#v-exp .col,#v-exp #col{max-width:1080px!important}#v-arb .paper,#v-arb .ab-tools-in{max-width:1080px!important}}';
   /* Explikation 왼쪽 학습 도구(레일·모바일 메뉴 버튼)를 모든 화면에서 숨긴다 */
   var TOOLS_CSS = '.rail,.scrim,[data-action="menu"]{display:none!important}.ex-layout{display:block!important}' + NAV_XL_CSS + EXP_WIDE_CSS;
   var PRINT_CSS = '#v-arb #abPrint{display:none!important}@media print{#v-exp #col>:not(#hero):not(#sec-read),#v-exp #hero>:not(h1):not(.sub),#v-exp #sec-read>:not(.sheet),#v-exp #sec-read .sheet>:not(.para){display:none!important}#v-exp #hero{padding:0 0 10pt!important;margin:0 0 14pt!important;border:0!important}#v-exp #hero h1{font-size:16pt!important;line-height:1.3!important;margin:0!important}#v-exp #hero .sub{font-size:12pt!important;line-height:1.5!important;margin:4pt 0 0!important}#v-exp #sec-read,#v-exp #sec-read .sheet{margin:0!important;padding:0!important;border:0!important;background:none!important}#v-exp #sec-read .para{font-size:12pt!important;line-height:1.8!important;margin:0 0 10pt!important;text-align:justify}#v-exp #sec-read .para .rs{font-size:12pt!important;line-height:1.8!important;background:none!important;text-decoration:none!important}#v-exp #sec-read .para .rs a{font-size:7pt!important;line-height:0!important}}';
