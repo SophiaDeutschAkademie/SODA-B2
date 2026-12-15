@@ -645,18 +645,52 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
     if (document.readyState === 'complete') init(); else window.addEventListener('load', init);
   }
   var NOLV_CSS = '#v-ueb [data-soda-nolv]{display:none!important}';
-  /* Übungen 「문장 만들기」(text-input 문항): 낱말 카드가 정답 순서 그대로 나오지 않게 섞는다 (챕터 안에서 실행).
-     - 챕터 데이터(window.EXERCISE_DATA)가 들어오는 순간, text-input 문항의 words(' / '로 나눈 카드)를 다시 늘어놓는다.
+  /* Übungen 「문장 만들기」(text-input 문항): 낱말 카드를 정답 순서와 다르게 섞고, 문장 첫머리와 절 경계를 알려 주는 표시를 없앤다 (챕터 안에서 실행).
+     - 챕터 데이터(window.EXERCISE_DATA)가 들어오는 순간, text-input 문항의 words(' / '로 나눈 카드)를 고친다.
        카드는 보여 주기만 하고 답은 학생이 직접 쓰는 글이라, 저장된 답·제출 내용·진행률에는 영향이 없다.
-     - 섞는 순서는 카드 글자로 정하므로 언제, 어느 기기에서 열어도 같다. 수업에서 같은 화면을 보며 이야기할 수 있다.
-     - 기준(앞의 것이 우선이고, 맞출 수 없는 짧은 문항만 뒤 기준으로 물러선다):
+     - 섞는 순서는 원래 카드 글자로 정하므로 언제, 어느 기기에서 열어도 같다. 수업에서 같은 화면을 보며 이야기할 수 있다.
+     - 섞는 기준(앞의 것이 우선이고, 맞출 수 없는 짧은 문항만 뒤 기준으로 물러선다):
        ① 어떤 카드도 원래 자리에 두지 않는다
-       ② 대문자로 시작하는 카드를 맨 앞에 두지 않는다 (정답 문장의 첫 카드인 경우가 많다)
+       ② 원래 대문자로 시작하던 카드를 맨 앞에 두지 않는다 (정답 문장의 첫 카드인 경우가 많다)
        ③ 원래 이웃한 두 카드를 앞뒤 어느 순서로도 이웃하게 두지 않는다
-     - 이미 섞여 있던 문항도 같은 기준으로 다시 섞는다. 카드 글자(대소문자·쉼표)는 바꾸지 않는다. */
+     - 카드 글자:
+       · 문장 첫 카드의 대문자를 소문자로 바꾼다 (Meine Wohnung → meine Wohnung, Wenn → wenn). 첫 낱말이 아래 LOW 목록
+         (관사·대명사·전치사·접속사·부사·수사·조동사처럼 명사가 아닌 낱말)에 있을 때만 바꾼다.
+         명사·이름(Lena, Kinder), 존칭이 될 수 있는 Sie·Ihr·Ihnen, 명사로도 쓰이는 낱말(Morgen·Recht·Weg·Mal·Bitte 등)은 대문자 그대로 둔다.
+       · 카드에 붙은 쉼표를 뗀다 (nicht, → nicht). 2,5처럼 숫자 사이의 쉼표는 그대로 둔다.
+     - 이미 섞여 있던 문항도 같은 기준으로 다시 섞는다. */
   function sodaMix() {
     if (window.__sodaMix) return; window.__sodaMix = 1;
-    var done = typeof WeakSet === 'function' ? new WeakSet() : null;
+    var done = typeof WeakSet === 'function' ? new WeakSet() : null, LOW = {};
+    ('der die das den dem des ein eine einen einem einer eines kein keine keinen keinem keiner keines '
+      + 'mein meine meinen meinem meiner meines dein deine deinen deinem deiner deines sein seine seinen seinem seiner seines '
+      + 'unser unsere unseren unserem unserer unseres euer eure euren eurem eurer eures '
+      + 'ich du er es wir mich mir dich dir ihm ihn uns euch sich man jemand niemand etwas nichts alles alle allen aller '
+      + 'dies diese dieser dieses diesem diesen jene jener jenes jenem jenen solche solcher solches solchem solchen welche welcher welches welchem welchen '
+      + 'jede jeder jedes jedem jeden manche mancher manches manchem manchen viele vielen vieles viel mehr wenige wenigen weniger wenig '
+      + 'einige einigen einiges mehrere mehreren beide beiden beides andere anderen anderes anderer anderem '
+      + 'zwei drei vier fünf sechs sieben acht neun zehn elf zwölf '
+      + 'wer wen wem wessen was wo woher wohin wann warum wieso weshalb weswegen wozu womit wofür worüber worauf woran wovon wodurch worin wobei wie '
+      + 'ab an am ans auf aufs aus bei beim bis durch durchs für fürs gegen hinter in im ins mit nach neben ohne seit statt anstatt trotz '
+      + 'über übers um ums unter von vom vor während wegen zu zum zur zwischen außer gegenüber innerhalb außerhalb '
+      + 'und oder aber denn sondern wenn weil dass ob als obwohl obgleich nachdem bevor ehe damit sodass so falls sofern solange sobald indem je desto umso zumal '
+      + 'heute gestern vorgestern übermorgen heutzutage jetzt nun bald gerade eben schon noch erst bereits inzwischen mittlerweile seitdem vorher nachher damals früher später '
+      + 'zuerst zunächst dann danach anschließend schließlich endlich zuletzt oft manchmal immer nie niemals selten meistens häufig ständig '
+      + 'hier dort da dorthin draußen drinnen oben unten überall nirgends '
+      + 'leider hoffentlich vielleicht wahrscheinlich natürlich eigentlich tatsächlich wirklich sogar nur auch besonders zumindest wenigstens '
+      + 'deshalb deswegen darum daher trotzdem dennoch jedoch allerdings außerdem zudem ebenfalls also somit folglich stattdessen übrigens ansonsten sonst '
+      + 'dabei dadurch dafür dagegen daneben darauf daraus darin darüber davon dazu daran '
+      + 'gern gerne lieber sehr ziemlich kaum fast etwa ungefähr genau ganz einmal zusammen gemeinsam allein wieder selbst zwar entweder weder sowohl nicht '
+      + 'morgens mittags abends nachts montags dienstags mittwochs donnerstags freitags samstags sonntags täglich '
+      + 'irgendwann irgendwo plötzlich sofort neulich kürzlich insgesamt bisher bislang künftig zuvor anfangs einerseits andererseits '
+      + 'letzte letzten letztes letzter nächste nächsten nächstes nächster '
+      + 'bin bist ist sind seid war warst waren wart wäre wärst wären wärt sei seien habe hast hat haben habt hatte hattest hatten hattet hätte hättest hätten hättet '
+      + 'werde wirst wird werden werdet wurde wurdest wurden würde würdest würden würdet '
+      + 'kann kannst können könnt konnte konntest konnten könnte könntest könnten könntet muss musst müssen müsst musste mussten müsste müsstest müssten '
+      + 'darf darfst dürfen dürft durfte durften dürfte dürften soll sollst sollen sollt sollte solltest sollten will willst wollen wollt wollte wolltest wollten '
+      + 'mag magst mögen mochte möchte möchtest möchten möchtet gibt gab geht gehst kommt kommst weißt kennst hilft hilfst brauchst findest glaubst meinst denkst '
+      + 'siehst nimmst gibst fährst liest isst trinkst spielst arbeitest wohnst lernst sprichst bringst komm geh gib nimm hilf lies sag lass lasst lassen'
+    ).split(' ').forEach(function (x) { LOW[x] = 1; });
     function seed(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
     function rnd(a) {
       return function () {
@@ -667,9 +701,18 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       };
     }
     function upper(w) { var c = String(w).replace(/^[^0-9A-Za-zÀ-ɏ]+/, '').charAt(0); return !!c && c !== c.toLowerCase(); }
+    /* 카드 글자 고치기: 숫자 사이가 아닌 쉼표를 떼고, 명사가 아닌 첫 낱말의 대문자를 소문자로 바꾼다 */
+    function norm(w) {
+      var s = String(w).replace(/,/g, function (m, i, all) { return /\d/.test(all.charAt(i - 1)) && /\d/.test(all.charAt(i + 1)) ? m : ''; });
+      s = s.replace(/\s{2,}/g, ' ').replace(/^\s+|\s+$/g, '');
+      var m = /[A-Za-zÀ-ɏ]+/.exec(s);
+      /* 따옴표 등으로 시작하는 카드(직접 인용의 첫 낱말일 수 있음)는 건드리지 않는다 */
+      if (m && m.index === 0 && m[0].charAt(0) !== m[0].charAt(0).toLowerCase() && LOW[m[0].toLowerCase()]) s = m[0].charAt(0).toLowerCase() + s.slice(1);
+      return s;
+    }
     function mix(s) {
       var a = s.split(' / '), n = a.length, R = rnd(seed(s)), near = {}, low = false, best = null, bl = 9, i, k, t;
-      if (n < 2) return s;
+      if (n < 2) return a.map(norm).join(' / ');
       for (i = 0; i < n; i++) if (!upper(a[i])) low = true;
       for (i = 0; i < n - 1; i++) { near[a[i] + '\n' + a[i + 1]] |= 1; near[a[i + 1] + '\n' + a[i]] |= 2; }
       /* 0: ①②③ 모두, 1: ①② + 원래 순서대로 이웃한 두 카드만 피함, 2: ①②, 3: ①③(정방향), 4: ①, 5: 원래 순서와 다르기만 */
@@ -690,7 +733,7 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
         var l = level(b);
         if (l < bl) { bl = l; best = b; }
       }
-      return best && bl < 9 ? best.join(' / ') : s;
+      return (best && bl < 9 ? best : a).map(norm).filter(function (w) { return w !== ''; }).join(' / ');
     }
     function fix(D) {
       try {
