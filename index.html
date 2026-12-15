@@ -649,16 +649,18 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
      - 챕터 데이터(window.EXERCISE_DATA)가 들어오는 순간, text-input 문항의 words(' / '로 나눈 카드)를 고친다.
        카드는 보여 주기만 하고 답은 학생이 직접 쓰는 글이라, 저장된 답·제출 내용·진행률에는 영향이 없다.
      - 섞는 순서는 원래 카드 글자로 정하므로 언제, 어느 기기에서 열어도 같다. 수업에서 같은 화면을 보며 이야기할 수 있다.
+     - 정답 순서: 문항에 ord(데이터 카드 번호를 정답 순서로 늘어놓은 배열)가 있으면 그것을, 없으면 데이터의 카드 순서를 정답 순서로 본다.
+       원래부터 섞여 있던 문항은 챕터 데이터에 ord 를 넣어 두었다 (2026-12, A2·B1·B2 600문항 중 453문항).
      - 섞는 기준(앞의 것이 우선이고, 맞출 수 없는 짧은 문항만 뒤 기준으로 물러선다):
-       ① 어떤 카드도 원래 자리에 두지 않는다
+       ① 어떤 카드도 정답 자리에 두지 않는다
        ② 원래 대문자로 시작하던 카드를 맨 앞에 두지 않는다 (정답 문장의 첫 카드인 경우가 많다)
-       ③ 원래 이웃한 두 카드를 앞뒤 어느 순서로도 이웃하게 두지 않는다
+       ③ 정답에서 이웃한 두 카드를 앞뒤 어느 순서로도 이웃하게 두지 않는다
      - 카드 글자:
        · 문장 첫 카드의 대문자를 소문자로 바꾼다 (Meine Wohnung → meine Wohnung, Wenn → wenn). 첫 낱말이 아래 LOW 목록
          (관사·대명사·전치사·접속사·부사·수사·조동사처럼 명사가 아닌 낱말)에 있을 때만 바꾼다.
          명사·이름(Lena, Kinder), 존칭이 될 수 있는 Sie·Ihr·Ihnen, 명사로도 쓰이는 낱말(Morgen·Recht·Weg·Mal·Bitte 등)은 대문자 그대로 둔다.
        · 카드에 붙은 쉼표를 뗀다 (nicht, → nicht). 2,5처럼 숫자 사이의 쉼표는 그대로 둔다.
-     - 이미 섞여 있던 문항도 같은 기준으로 다시 섞는다. */
+     - 쉼표만 있던 카드는 뺀다. */
   function sodaMix() {
     if (window.__sodaMix) return; window.__sodaMix = 1;
     var done = typeof WeakSet === 'function' ? new WeakSet() : null, LOW = {};
@@ -689,7 +691,15 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       + 'kann kannst können könnt konnte konntest konnten könnte könntest könnten könntet muss musst müssen müsst musste mussten müsste müsstest müssten '
       + 'darf darfst dürfen dürft durfte durften dürfte dürften soll sollst sollen sollt sollte solltest sollten will willst wollen wollt wollte wolltest wollten '
       + 'mag magst mögen mochte möchte möchtest möchten möchtet gibt gab geht gehst kommt kommst weißt kennst hilft hilfst brauchst findest glaubst meinst denkst '
-      + 'siehst nimmst gibst fährst liest isst trinkst spielst arbeitest wohnst lernst sprichst bringst komm geh gib nimm hilf lies sag lass lasst lassen'
+      + 'siehst nimmst gibst fährst liest isst trinkst spielst arbeitest wohnst lernst sprichst bringst komm geh gib nimm hilf lies sag lass lasst lassen kommen '
+      + 'doch vorhin vorerst mitten notfalls egal laut erschöpft rückblickend südlich nördlich östlich westlich '
+      + 'zwanzig dreißig vierzig fünfzig sechzig siebzig achtzig neunzig hundert tausend '
+      + 'derjenige diejenige dasjenige diejenigen denjenigen demjenigen derjenigen desjenigen sämtliche sämtlichen sämtlicher sämtliches '
+      + 'angesichts aufgrund anhand mithilfe zufolge gemäß bezüglich hinsichtlich entlang jenseits oberhalb unterhalb '
+      + 'überraschenderweise glücklicherweise normalerweise möglicherweise interessanterweise erstaunlicherweise beispielsweise '
+      + 'offensichtlich offenbar anscheinend vermutlich sicherlich zweifellos letztlich letztendlich grundsätzlich '
+      + 'dementsprechend demnach infolgedessen hingegen unterdessen währenddessen zunehmend immerhin ohnehin sowieso jedenfalls '
+      + 'keinesfalls keineswegs überhaupt eher jemals ebenso genauso gleichzeitig zugleich irgendwie nirgendwo'
     ).split(' ').forEach(function (x) { LOW[x] = 1; });
     function seed(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
     function rnd(a) {
@@ -710,30 +720,43 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       if (m && m.index === 0 && m[0].charAt(0) !== m[0].charAt(0).toLowerCase() && LOW[m[0].toLowerCase()]) s = m[0].charAt(0).toLowerCase() + s.slice(1);
       return s;
     }
-    function mix(s) {
-      var a = s.split(' / '), n = a.length, R = rnd(seed(s)), near = {}, low = false, best = null, bl = 9, i, k, t;
-      if (n < 2) return a.map(norm).join(' / ');
-      for (i = 0; i < n; i++) if (!upper(a[i])) low = true;
-      for (i = 0; i < n - 1; i++) { near[a[i] + '\n' + a[i + 1]] |= 1; near[a[i + 1] + '\n' + a[i]] |= 2; }
-      /* 0: ①②③ 모두, 1: ①② + 원래 순서대로 이웃한 두 카드만 피함, 2: ①②, 3: ①③(정방향), 4: ①, 5: 원래 순서와 다르기만 */
-      function level(b) {
-        var fix = false, cap = low && upper(b[0]), fw = false, bw = false, x;
-        for (x = 0; x < n; x++) if (b[x] === a[x]) { fix = true; break; }
-        for (x = 0; x < n - 1; x++) { var p = near[b[x] + '\n' + b[x + 1]] || 0; if (p & 1) fw = true; if (p & 2) bw = true; }
+    /* s: 데이터의 카드(' / '로 나눔), ord: 정답 순서(데이터 카드 번호를 정답 순서로 늘어놓은 배열, 있을 때만).
+       ord 가 있으면 정답 순서를 기준으로, 없으면 데이터 순서를 정답 순서로 보고 ①②③ 기준을 맞춘다.
+       쉼표만 있던 카드처럼 고친 뒤 빈 카드는 섞기 전에 뺀다. */
+    function mix(s, ord) {
+      var raw = s.split(' / '), m = raw.length, R = rnd(seed(s)), order = null, seen = {}, i, k, t, x;
+      if (Array.isArray(ord) && ord.length === m) {
+        order = [];
+        for (i = 0; i < m; i++) { x = ord[i]; if (typeof x !== 'number' || x !== Math.floor(x) || x < 0 || x >= m || seen[x]) { order = null; break; } seen[x] = 1; order.push(x); }
+      }
+      if (!order) { order = []; for (i = 0; i < m; i++) order.push(i); }
+      var a = [], A = [];
+      order.forEach(function (j) { var tx = norm(raw[j]); if (tx !== '') { a.push(raw[j]); A.push(tx); } });
+      var n = a.length, near = {}, low = false, best = null, bl = 9, idx = [];
+      if (n < 2) return A.join(' / ');
+      /* 비교는 학생이 보는 글자(A: 소문자·쉼표를 고친 카드)로 한다. ②만 원래 글자(a)의 대문자를 본다 */
+      for (i = 0; i < n; i++) { idx.push(i); if (!upper(a[i])) low = true; }
+      for (i = 0; i < n - 1; i++) { near[A[i] + '\n' + A[i + 1]] |= 1; near[A[i + 1] + '\n' + A[i]] |= 2; }
+      var ref = A.join(' / ');
+      /* 0: ①②③ 모두, 1: ①② + 정답 순서대로 이웃한 두 카드만 피함, 2: ①②, 3: ①③(정방향), 4: ①, 5: 정답 순서와 다르기만 */
+      function level(q) {
+        var fix = false, cap = low && upper(a[q[0]]), fw = false, bw = false, y;
+        for (y = 0; y < n; y++) if (A[q[y]] === A[y]) { fix = true; break; }
+        for (y = 0; y < n - 1; y++) { var p = near[A[q[y]] + '\n' + A[q[y + 1]]] || 0; if (p & 1) fw = true; if (p & 2) bw = true; }
         if (!fix && !cap && !fw && !bw) return 0;
         if (!fix && !cap && !fw) return 1;
         if (!fix && !cap) return 2;
         if (!fix && !fw) return 3;
         if (!fix) return 4;
-        return b.join(' / ') !== s ? 5 : 9;
+        return q.map(function (z) { return A[z]; }).join(' / ') !== ref ? 5 : 9;
       }
       for (k = 0; k < 4000 && bl > 0; k++) {
-        var b = a.slice();
-        for (i = n - 1; i > 0; i--) { var j = Math.floor(R() * (i + 1)); t = b[i]; b[i] = b[j]; b[j] = t; }
-        var l = level(b);
-        if (l < bl) { bl = l; best = b; }
+        var q = idx.slice();
+        for (i = n - 1; i > 0; i--) { var j = Math.floor(R() * (i + 1)); t = q[i]; q[i] = q[j]; q[j] = t; }
+        var l = level(q);
+        if (l < bl) { bl = l; best = q; }
       }
-      return (best && bl < 9 ? best : a).map(norm).filter(function (w) { return w !== ''; }).join(' / ');
+      return (best && bl < 9 ? best : idx).map(function (z) { return A[z]; }).join(' / ');
     }
     function fix(D) {
       try {
@@ -742,7 +765,7 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
           sec.questions.forEach(function (q) {
             if (!q || typeof q !== 'object' || typeof q.words !== 'string' || q.words.indexOf(' / ') < 0) return;
             if (done) { if (done.has(q)) return; done.add(q); }
-            q.words = mix(q.words);
+            q.words = mix(q.words, q.ord);
           });
         });
       } catch (e) {}
