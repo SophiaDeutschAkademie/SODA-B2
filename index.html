@@ -1259,6 +1259,8 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
         if (ex.firstChild && ex.firstChild.nodeType === 3) ex.firstChild.data = ex.firstChild.data.replace(/^\s+/, '');
         if (ex.childNodes.length) x.appendChild(ex);
       }
+      /* 키워드 목록이 첫 줄인 문항: 낱말 목록은 양쪽 정렬하지 않는다(줄이 바뀔 때 「·」 사이가 벌어지지 않게) */
+      for (i = 0; i < x.children.length; i++) if (x.children[i].classList.contains('a5-kw')) { q.classList.add('soda-kwl'); break; }
       c.classList.add('soda-c1');
     }
     /* 같은 종류의 문항이 이어지면 태그를 묶음 맨 위(번호 위)에 한 번만 보인다. 문항 안의 태그는 감춘다 */
@@ -1322,6 +1324,7 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       S + ' .soda-cx .a5-hint{display:inline!important;margin:0 0 0 .25em!important;padding:0 .5em;-webkit-box-decoration-break:clone;box-decoration-break:clone}',
       /* 둘째 줄: 예문·힌트·키워드. 대화는 원래대로 질문 한 줄, 대답 한 줄 */
       S + ' .soda-cx>.soda-ex{display:block;margin-top:.3em;text-align:left}',
+      S + ' .soda-cq.soda-kwl,' + S + ' .soda-cq.soda-kwl>.soda-cx{text-align:left!important}',
       S + ' .soda-ex>.a5-hint:first-child{margin-left:0!important}',
       S + ' .soda-cx>.a5-dlg{margin:0!important;row-gap:.3em}',
       /* 태그 묶음: 묶음 첫 문항 위에 태그 한 줄, 문항은 번호 · 문항 · 「정답」 */
