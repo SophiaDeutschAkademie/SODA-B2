@@ -1213,12 +1213,12 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       }
       if (ord.length !== n) return null;
       var inOrder = ord.every(function (x, k) { return x === k; });
-      var C = ord.map(function (k) { return chunks[k]; }), res;
+      var C = ord.map(function (k) { return chunks[k]; }), res, first = ord[0], out;
+      /* 낱말이 정답 순서와 다르면(이미 섞어 둔 목록) 순서는 두고, 문장 첫 낱말의 대문자만 소문자로 바꾼다 */
+      if (!inOrder) { out = chunks.map(function (c, k) { return k === first ? lowFirst(c) : c; }); return out.join('|') !== chunks.join('|') ? out : null; }
       try { res = verb(C, ans, ko); } catch (e) { res = null; }
       if (res) { res[0] = lowFirst(res[0]); return res; }
       /* 동사를 확실히 알 수 없으면: 정답 순서 그대로인 목록만 문장 단위로 섞는다 */
-      var first = ord[0], out;
-      if (!inOrder) { out = chunks.map(function (c, k) { return k === first ? lowFirst(c) : c; }); return out.join('|') !== chunks.join('|') ? out : null; }
       out = chunks.map(function (c, k) { return k === first ? lowFirst(bare(c)) : bare(c); });
       var cl = split(C), mixed = [];
       if (cl.length > 1 && cl.every(function (idx) { return idx.length > 1; })) cl.forEach(function (idx) { mixed = mixed.concat(shuffle(idx.map(function (k) { return out[k]; }))); });
