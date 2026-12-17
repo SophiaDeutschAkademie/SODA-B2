@@ -1249,6 +1249,16 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
         if (gap) x.insertBefore(document.createTextNode(' '), n);
         gap = false; seen = true;
       }
+      /* 두 줄로: 한국어 지시문·문장(.a5-ko)은 첫 줄, 그 뒤의 예문·힌트·키워드는 둘째 줄(.soda-ex) */
+      var ko = null, ex;
+      for (i = 0; i < x.children.length; i++) if (x.children[i].classList.contains('a5-ko')) { ko = x.children[i]; break; }
+      if (ko && ko.nextSibling) {
+        ex = document.createElement('span'); ex.className = 'soda-ex';
+        while (ko.nextSibling) ex.appendChild(ko.nextSibling);
+        while (ex.firstChild && ex.firstChild.nodeType === 3 && !ex.firstChild.data.trim()) ex.removeChild(ex.firstChild);
+        if (ex.firstChild && ex.firstChild.nodeType === 3) ex.firstChild.data = ex.firstChild.data.replace(/^\s+/, '');
+        if (ex.childNodes.length) x.appendChild(ex);
+      }
       c.classList.add('soda-c1');
     }
     function init() {
@@ -1282,6 +1292,8 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
     var all = [
       S + ' ol.a5-cues{display:block!important;grid-template-columns:none!important;column-count:auto!important;columns:auto!important}',
       S + ' ol.a5-cues>li:not(:last-child){border-bottom:1px solid var(--line-2,#EEEAE0)!important}',
+      /* 문항 사이를 넉넉히 띄운다 */
+      S + ' ol.a5-cues>li{padding-top:.9em!important;padding-bottom:.9em!important}',
       S + ' .a5-cues>li>.a5-cue.soda-c1{display:grid!important;grid-template-columns:max-content minmax(0,1fr) max-content;column-gap:.85em;row-gap:0;align-items:baseline}',
       S + ' .a5-cue.soda-c1>.soda-cq{display:contents}',
       S + ' .a5-cue.soda-c1>.soda-cq>.a5-kind{grid-column:1;grid-row:1;margin:0!important;min-width:6.9em;text-align:center;box-sizing:border-box}',
@@ -1291,11 +1303,11 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       /* 힌트 칸은 글처럼 흐르게 해서(줄이 바뀌면 칸도 이어진다) 양쪽 정렬에서 앞줄 낱말 사이가 벌어지지 않게 한다 */
       /* 힌트·키워드 낱말은 줄 끝에서 하이픈으로 나누지 않는다(낱말 조각이 그대로 보이게) */
       S + ' .a5-cue.soda-c1 .soda-cx .a5-hint,' + S + ' .a5-cue.soda-c1 .soda-cx .a5-kw{-webkit-hyphens:manual!important;hyphens:manual!important}',
-      S + ' .soda-cx>.a5-hint{display:inline!important;margin:0 0 0 .25em!important;padding:0 .5em;-webkit-box-decoration-break:clone;box-decoration-break:clone}',
-      S + ' .soda-cx>.a5-ko+[lang="de"]{margin-left:.35em}',
-      S + ' .soda-cx>.a5-dlg{display:inline!important;margin:0!important}',
-      S + ' .soda-cx>.a5-dlg>b{display:inline!important;padding:0!important;margin:0 .4em 0 0}',
-      S + ' .soda-cx>.a5-dlg>b~b{margin-left:.9em}'
+      S + ' .soda-cx .a5-hint{display:inline!important;margin:0 0 0 .25em!important;padding:0 .5em;-webkit-box-decoration-break:clone;box-decoration-break:clone}',
+      /* 둘째 줄: 예문·힌트·키워드. 대화는 원래대로 질문 한 줄, 대답 한 줄 */
+      S + ' .soda-cx>.soda-ex{display:block;margin-top:.3em;text-align:left}',
+      S + ' .soda-ex>.a5-hint:first-child{margin-left:0!important}',
+      S + ' .soda-cx>.a5-dlg{margin:0!important;row-gap:.3em}'
     ];
     var ph = [
       ' .a5-cues>li>.a5-cue.soda-c1{grid-template-columns:minmax(0,1fr) max-content;column-gap:.6em}',
