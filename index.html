@@ -823,6 +823,507 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
     + '#v-exp .panel .de,#v-exp .vl dd .de{-webkit-hyphens:auto;hyphens:auto}'
     + '#v-exp .panel p.d{text-align:left}'
     + '@media screen and (max-width:640px){#v-exp .para-ko,#v-exp .ko-line,#v-exp .panel p,#v-exp .vl dd,#v-exp .sec-h p,#v-exp .lead,#v-exp .dist-cap{word-break:normal}}';
+  /* ⟪soda-cue⟫ */
+  /* Arbeitsblatt 돌아가며 말하기 문항 (2026-12-17, 챕터 안에서 실행). Teil 1 돌아가며 말하기(.a5-cues)와 Teil 3 문법 문항(.a5-gram)을 손본다.
+     1) 한 문항을 한 줄에: 번호 · 문항 종류 태그 · 문항(지시문, 문장, 힌트) · 「정답」 버튼을 한 줄에 놓고, 정답은 그 아래에 나온다.
+        문항 목록은 두 단으로 나누지 않고 한 단으로 놓는다. 좁은 화면(640px 이하, 핸드폰)에서는 태그 뒤로 문항이 이어서 흐르고 「정답」은 오른쪽에 둔다.
+        문항 글은 틀(.soda-cq 태그+문항, .soda-cx 문항)로 감싸기만 하고 원래 요소는 그대로 옮긴다. 문항 안의 줄바꿈(<br>)은 띄어쓰기로 바꾼다.
+        힌트 칸은 글처럼 흘러 줄이 바뀌면 칸도 다음 줄로 이어진다. 좁은 화면에서는 Explikation 처럼 한국어도 글자 단위로 줄을 바꾼다.
+     2) 지시문 표현 통일: 문법 용어는 한국어로 쓴다(Perfekt → 현재완료, Präteritum → 과거형, Passiv → 수동, Konjunktiv II → 접속법 2식 …).
+        용어를 바꾸면 뒤의 조사(로/으로, 을/를, 은/는, 과/와, 이/가)도 맞춘다. 바꿔 말하기 지시문의 끝은 「…로 바꿉니다」, 이어 말하기는 「이어 말합니다」로 맞춘다.
+        힌트(.a5-hint, .a5-kw, .a5-opts)는 괄호 안의 용어와 「 · 」로 나뉜 낱말 중 용어인 것만 바꾼다.
+        바꿔 말하기 지시문 끝의 괄호에 정답 낱말이 그대로 들어 있으면 괄호를 뺀다(「단서가 있는 추측으로 바꿉니다(anscheinend).」).
+        다만 지시문이 「…로 바꿉니다」로 바꿀 틀을 말하거나 괄호 낱말이 문형 제목에 있을 때만 빼고,
+        「장소를 바꿉니다(in Hamburg)」처럼 바꿀 내용을 알려 주는 괄호는 둔다.
+        선생님이 짚어 준 번역·상황 문항은 힌트를 고친다(PATCH).
+     3) 예전 어순 문항에서 온 키워드 문항: 낱말이 정답 문장의 낱말 그대로이면(동사가 이미 변형됨) 정동사를 원형으로 바꿔 맨 끝에 두고
+        분리 전철은 동사에 붙인다(passt … auf → aufpassen). 현재완료·과거형·수동 등은 새로 쓴 키워드 문항처럼 괄호로 적는다.
+        문장 구조를 확실히 알 수 없는 문항(쉼표, 부문장, 접속사로 이은 문장, 명령문, 접속법 2식 등)은 동사를 그대로 두고,
+        낱말이 정답 순서와 같을 때만 순서를 섞는다. 정답과 다른 정답은 바꾸지 않는다. */
+  function sodaCue() {
+    if (window.__sodaCue) return; window.__sodaCue = 1;
+    var LAT = 'A-Za-zÀ-ÖØ-öø-ÿ';
+    function each(l, f) { Array.prototype.forEach.call(l, f); }
+    function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+    function low(s) { return String(s).toLowerCase(); }
+
+    /* ───── 1. 문법 용어와 지시문 ───── */
+    var TERM = [
+      ['Konjunktiv II der Vergangenheit', '접속법 2식 과거'], ['Konjunktiv II Vergangenheit', '접속법 2식 과거'],
+      ['Passiv Präteritum', '과거 수동'], ['Präteritum Passiv', '과거 수동'], ['Passiv Perfekt', '현재완료 수동'], ['Perfekt Passiv', '현재완료 수동'],
+      ['Plusquamperfekt', '과거완료'], ['Präteritum', '과거형'], ['Perfekt', '현재완료'], ['Präsens', '현재형'],
+      ['Futur II', '미래완료'], ['Futur I', '미래형'], ['Futur', '미래형'],
+      ['Vorgangspassiv', '수동'], ['Zustandspassiv', '상태 수동'], ['Passiv', '수동'],
+      ['Konjunktiv II', '접속법 2식'], ['Konj. II', '접속법 2식'], ['Konj.II', '접속법 2식'],
+      ['Konjunktiv I', '접속법 1식'], ['Konj. I', '접속법 1식'], ['Konj.I', '접속법 1식'],
+      ['indirekter Rede', '간접화법'], ['indirekte Rede', '간접화법'], ['Imperativ', '명령문']
+    ].map(function (t) { return { de: t[0], ko: t[1], re: new RegExp('(^|[^' + LAT + '])' + esc(t[0]) + '(?![' + LAT + '])', 'g') }; });
+    /* 괄호 안에서만 쓰는 줄임말 */
+    var ABBR = [['Prät.', '과거형'], ['Perf.', '현재완료'], ['Präs.', '현재형'], ['Plusqu.', '과거완료']]
+      .map(function (t) { return { ko: t[1], re: new RegExp('(^|[^' + LAT + '])' + esc(t[0]) + '(?![' + LAT + '])', 'g') }; });
+    var JO = '(?=으로|로|을|를|은|는|이|가|과|와|의|에|도|만|[^가-힣]|$)';
+    var KOV = [
+      [/간접\s+화법/g, '간접화법'],
+      [new RegExp('현재\\s*완료\\s*(?:시제|형)' + JO, 'g'), '현재완료'], [/현재\s+완료/g, '현재완료'],
+      [new RegExp('과거\\s*완료\\s*(?:시제|형)' + JO, 'g'), '과거완료'], [/과거\s+완료/g, '과거완료'],
+      [new RegExp('과거\\s*시제' + JO, 'g'), '과거형'],
+      [/접속법\s*(?:II|Ⅱ|2)\s*식/g, '접속법 2식'], [/접속법\s*(?:I|Ⅰ|1)\s*식/g, '접속법 1식'],
+      [/수동태/g, '수동'], [/명령형/g, '명령문'],
+      [/수동\s+과거(?!완료)/g, '과거 수동'], [/수동\s+현재완료/g, '현재완료 수동']
+    ];
+    /* 바꾼 용어 뒤의 조사를 받침에 맞춘다 */
+    var KT = ['현재완료 수동', '접속법 2식 과거', '과거 수동', '상태 수동', '현재완료', '과거완료', '과거형', '현재형', '미래완료', '미래형',
+      '접속법 2식', '접속법 1식', '간접화법', '명령문', '수동'];
+    var KTR = '(' + KT.map(esc).join('|') + ')';
+    var JO1 = new RegExp(KTR + '(으로|로)', 'g'), JO2 = new RegExp(KTR + '(을|를|은|는|과|와|이|가)(?![가-힣])', 'g');
+    var PAIR = { '을': '을를', '를': '을를', '은': '은는', '는': '은는', '과': '과와', '와': '과와', '이': '이가', '가': '이가' };
+    function jong(w) { var c = w.charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c < 11172 ? c % 28 : -1; }
+    function josa(s) {
+      return s.replace(JO1, function (m, w) { var j = jong(w); return w + (j > 0 && j !== 8 ? '으로' : '로'); })
+        .replace(JO2, function (m, w, p) { var j = jong(w); return w + (j > 0 ? PAIR[p].charAt(0) : PAIR[p].charAt(1)); });
+    }
+    function terms(s, abbr) {
+      var t = s;
+      TERM.forEach(function (x) { t = t.replace(x.re, '$1' + x.ko); });
+      if (abbr) ABBR.forEach(function (x) { t = t.replace(x.re, '$1' + x.ko); });
+      KOV.forEach(function (x) { t = t.replace(x[0], x[1]); });
+      return t === s ? s : josa(t);
+    }
+    var ENDS = [
+      [/바꾸어서 말합니다|바꾸어 말합니다|바꿔서 말합니다|바꿔 말합니다|바꿔서 말하세요|바꿔 말하세요|바꾸세요/g, '바꿉니다'],
+      [/연결하여 말합니다|연결해서 말합니다|연결해 말합니다|연결합니다|연결하세요/g, '이어 말합니다'],
+      [/이어서 말합니다/g, '이어 말합니다'],
+      [/고쳐 말합니다/g, '고쳐서 말합니다'],
+      [/한 문장으로 만듭니다/g, '한 문장으로 말합니다']
+    ];
+    function ends(s) { var t = s; ENDS.forEach(function (x) { t = t.replace(x[0], x[1]); }); return t; }
+    function isTerm(s) { var t = s.replace(/\s+/g, ' ').trim(); for (var i = 0; i < TERM.length; i++) if (TERM[i].de === t) return TERM[i].ko; return null; }
+    function texts(el, fn) {
+      var w = document.createTreeWalker(el, 4, null, false), n, l = [];
+      while ((n = w.nextNode())) { var p = n.parentNode; if (p !== el && p.closest && p.closest('[lang="de"]') && el.contains(p.closest('[lang="de"]')) && p.closest('[lang="de"]') !== el) continue; l.push(n); }
+      l.forEach(function (n) { var v = fn(n.data); if (v !== n.data) n.data = v; });
+    }
+    /* 한국어 지시문(.a5-ko): 용어 하나만 든 독일어 표시(예: <span lang="de">Perfekt</span>로)는 한국어 글로 풀고, 용어·조사·끝맺음을 맞춘다 */
+    function koText(k, um) {
+      each(k.querySelectorAll('[lang="de"]'), function (s) { if (!s.children.length && isTerm(s.textContent)) s.parentNode.replaceChild(document.createTextNode(s.textContent.replace(/\s+/g, ' ').trim()), s); });
+      k.normalize();
+      texts(k, function (d) { var t = terms(d, false); return um ? ends(t) : t; });
+    }
+    /* 힌트: 괄호 안의 용어와, 「 · 」로 나뉜 낱말 가운데 용어 하나뿐인 것 */
+    function hintText(h) {
+      var w = document.createTreeWalker(h, 4, null, false), n, l = [];
+      while ((n = w.nextNode())) l.push(n);
+      l.forEach(function (n) {
+        var v = n.data.replace(/\(([^()]*)\)/g, function (m, x) { return '(' + terms(x, true) + ')'; });
+        v = v.split(' · ').map(function (x) { var k = isTerm(x); return k ? x.replace(/\S.*\S|\S/, k) : x; }).join(' · ');
+        if (v !== n.data) n.data = v;
+      });
+    }
+
+    /* ───── 정답을 그대로 알려 주는 괄호·힌트 ───── */
+    function fold(s) { return low(s).replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss'); }
+    var FN = {}; ('ich du er es sie wir ihr man mich dich sich uns euch mir dir ihm ihn ihnen der die das den dem des ein eine einen einem einer eines kein keine keinen keinem'
+      + ' mein meine dein deine sein seine ihre unser unsere euer eure zum zur ans ins vom beim mit nach von vor für über unter durch gegen ohne bis seit aus auf bei'
+      + ' und oder aber nicht auch noch schon sehr was wer wen wem wie wo ist sind war waren bin bist hat habe haben hatte hatten wird werden wurde wurden kann können'
+      + ' muss müssen soll sollen will wollen darf dürfen mag mögen möchte etwas jemand jemandem jemanden').split(' ').forEach(function (x) { FN[x] = 1; });
+    function cw(s) { return String(s || '').replace(/\([^)]*\)/g, ' ').split(/[^A-Za-zÄÖÜäöüß]+/).filter(function (w) { return w.length >= 3 && !FN[low(w)]; }).map(fold); }
+    function same(a, b) {
+      if (a === b) return true;
+      var k = 0, n = Math.min(a.length, b.length);
+      while (k < n && a.charAt(k) === b.charAt(k)) k++;
+      return k >= 4 && k >= n - 2;
+    }
+    function hits(ws, set) { return ws.some(function (w) { return set.some(function (x) { return same(w, x); }); }); }
+    /* 바꿔 말하기 지시문의 괄호 안 독일어가 정답에 그대로 나오면 괄호를 뺀다: 「단서가 있는 추측으로 바꿉니다(anscheinend).」
+       다만 괄호가 바꿀 내용 자체를 알려 주는 문항(「장소를 바꿉니다(in Hamburg)」)은 괄호가 없으면 풀 수 없으므로 둔다.
+       그래서 지시문이 「…(으)로 바꿉니다」처럼 바꿀 틀을 말하거나, 괄호 낱말이 이 문형 제목에 있는 낱말일 때만 뺀다 */
+    function parenOff(k, ans) {
+      var A = cw(ans), i, n, t, p, x, kern = k.closest('.a5-kern'), h = kern && (kern.querySelector('.a5-kern-h h3') || kern.querySelector('h3'));
+      var P = cw(h ? h.textContent : ''), tgt = /로 바꿉니다/.test(k.textContent);
+      if (!A.length || (!tgt && !P.length)) return;
+      function off(y) { var w = cw(y); return w.length > 0 && hits(w, A) && (tgt || w.every(function (v) { return hits([v], P); })); }
+      for (i = 0; i < k.childNodes.length; i++) {
+        n = k.childNodes[i];
+        if (n.nodeType === 1 && n.getAttribute('lang') === 'de') {
+          p = n.previousSibling; x = n.nextSibling;
+          if (p && x && p.nodeType === 3 && x.nodeType === 3 && /\($/.test(p.data) && /^\)/.test(x.data) && off(n.textContent)) {
+            p.data = p.data.replace(/\s*\($/, ''); x.data = x.data.slice(1); k.removeChild(n); i--;
+          }
+        } else if (n.nodeType === 3) {
+          t = n.data.replace(/\s*\(([^()가-힣]*[A-Za-zÄÖÜäöüß][^()가-힣]*)\)/g, function (m, y) { return off(y) ? '' : m; });
+          if (t !== n.data) n.data = t;
+        }
+      }
+      k.normalize();
+    }
+    /* 선생님이 짚어 준 번역·상황 문항의 힌트(2026-12-17): 한국어 문장이 같으면 힌트를 바꾼다(빈 글이면 힌트를 뺀다).
+       정답에 꼭 들어가는 낱말·동사는 힌트에 넣고, 정답을 그대로 알려 주는 낱말과 정답과 맞지 않는 보기는 뺀다 */
+    var PATCH = {
+      '그 당첨 안내문은 진짜처럼 보이지만 실제로는 사기꾼이 보낸 것입니다.': 'die Gewinnmitteilung · echt aussehen · in Wirklichkeit · von Betrügern kommen',
+      '그는 우리를 잊어버린 모양이다. (단서가 있음)': 'vergessen',
+      '그 사진은 겉보기에는 조용한 해변 같지만, 스튜디오에서 찍은 모양이다.': 'scheinbar · anscheinend · zeigen · im Studio machen (과거 수동)',
+      '친구가 그 쇼핑몰이 왜 수상한지 묻습니다. 이유 두 가지를 말합니다.': 'erstens · alles · zu billig · zweitens · keine Adresse'
+    };
+    function patch(c, k) {
+      var key = k.textContent.replace(/\s+/g, ' ').trim(), v = PATCH[key], h;
+      if (v === undefined) return false;
+      h = c.querySelector('.a5-hint');
+      if (!v) { if (h) h.parentNode.removeChild(h); return true; }
+      if (!h) {
+        h = document.createElement('span'); h.className = 'a5-hint'; h.setAttribute('lang', 'de');
+        k.parentNode.insertBefore(h, k.nextSibling); k.parentNode.insertBefore(document.createElement('br'), h);
+      }
+      h.textContent = v;
+      return true;
+    }
+
+    /* ───── 2. 예전 어순 문항의 낱말: 동사 원형 ───── */
+    /* 원형:2·3인칭 단수 등 불규칙 현재형:과거형(1·3인칭 단수):과거분사 */
+    var IRR = ('backen:bäckst,bäckt:backte,buk:gebacken|befehlen:befiehlst,befiehlt:befahl:befohlen|beginnen::begann:begonnen|beißen::biss:gebissen'
+      + '|betrügen::betrog:betrogen|biegen::bog:gebogen|bieten::bot:geboten|binden::band:gebunden|bitten::bat:gebeten|blasen:bläst:blies:geblasen'
+      + '|bleiben::blieb:geblieben|braten:brätst,brät:briet:gebraten|brechen:brichst,bricht:brach:gebrochen|brennen::brannte:gebrannt'
+      + '|bringen::brachte:gebracht|denken::dachte:gedacht|dürfen:darf,darfst:durfte:gedurft|empfehlen:empfiehlst,empfiehlt:empfahl:empfohlen'
+      + '|erschrecken:erschrickst,erschrickt:erschrak:erschrocken|essen:isst:aß:gegessen|fahren:fährst,fährt:fuhr:gefahren|fallen:fällst,fällt:fiel:gefallen'
+      + '|fangen:fängst,fängt:fing:gefangen|finden::fand:gefunden|fliegen::flog:geflogen|fliehen::floh:geflohen|fließen::floss:geflossen'
+      + '|fressen:frisst:fraß:gefressen|frieren::fror:gefroren|geben:gibst,gibt:gab:gegeben|gehen::ging:gegangen|gelingen::gelang:gelungen'
+      + '|gelten:giltst,gilt:galt:gegolten|genießen::genoss:genossen|geschehen:geschieht:geschah:geschehen|gewinnen::gewann:gewonnen|gießen::goss:gegossen'
+      + '|gleichen::glich:geglichen|graben:gräbst,gräbt:grub:gegraben|greifen::griff:gegriffen|haben:hast,hat:hatte:gehabt|halten:hältst,hält:hielt:gehalten'
+      + '|hängen::hing:gehangen|heben::hob:gehoben|heißen::hieß:geheißen|helfen:hilfst,hilft:half:geholfen|kennen::kannte:gekannt|klingen::klang:geklungen'
+      + '|kommen::kam:gekommen|können:kann,kannst:konnte:gekonnt|kriechen::kroch:gekrochen|laden:lädst,lädt:lud:geladen|lassen:lässt:ließ:gelassen'
+      + '|laufen:läufst,läuft:lief:gelaufen|leiden::litt:gelitten|leihen::lieh:geliehen|lesen:liest:las:gelesen|liegen::lag:gelegen|lügen::log:gelogen'
+      + '|messen:misst:maß:gemessen|mögen:mag,magst:mochte:gemocht|möchten:möchte,möchtest,möchtet::|müssen:muss,musst:musste:gemusst'
+      + '|nehmen:nimmst,nimmt:nahm:genommen|nennen::nannte:genannt|pfeifen::pfiff:gepfiffen|raten:rätst,rät:riet:geraten|reiben::rieb:gerieben'
+      + '|reißen::riss:gerissen|reiten::ritt:geritten|rennen::rannte:gerannt|riechen::roch:gerochen|rufen::rief:gerufen|schaffen::schuf:geschaffen'
+      + '|scheiden::schied:geschieden|scheinen::schien:geschienen|schieben::schob:geschoben|schießen::schoss:geschossen'
+      + '|schlafen:schläfst,schläft:schlief:geschlafen|schlagen:schlägst,schlägt:schlug:geschlagen|schleichen::schlich:geschlichen'
+      + '|schließen::schloss:geschlossen|schmeißen::schmiss:geschmissen|schmelzen:schmilzt:schmolz:geschmolzen|schneiden::schnitt:geschnitten'
+      + '|schreiben::schrieb:geschrieben|schreien::schrie:geschrien|schweigen::schwieg:geschwiegen|schwimmen::schwamm:geschwommen'
+      + '|sehen:siehst,sieht:sah:gesehen|sein:bin,bist,ist,sind,seid:war:gewesen|senden::sandte:gesandt|singen::sang:gesungen|sinken::sank:gesunken'
+      + '|sitzen::saß:gesessen|sollen:soll,sollst:sollte:gesollt|sprechen:sprichst,spricht:sprach:gesprochen|springen::sprang:gesprungen'
+      + '|stechen:stichst,sticht:stach:gestochen|stehen::stand:gestanden|stehlen:stiehlst,stiehlt:stahl:gestohlen|steigen::stieg:gestiegen'
+      + '|sterben:stirbst,stirbt:starb:gestorben|stinken::stank:gestunken|stoßen:stößt:stieß:gestoßen|streichen::strich:gestrichen|streiten::stritt:gestritten'
+      + '|tragen:trägst,trägt:trug:getragen|treffen:triffst,trifft:traf:getroffen|treiben::trieb:getrieben|treten:trittst,tritt:trat:getreten'
+      + '|trinken::trank:getrunken|tun:tue,tust,tut,tun:tat:getan|verderben:verdirbst,verdirbt:verdarb:verdorben|vergessen:vergisst:vergaß:vergessen'
+      + '|verlieren::verlor:verloren|verschwinden::verschwand:verschwunden|verzeihen::verzieh:verziehen|wachsen:wächst:wuchs:gewachsen'
+      + '|waschen:wäschst,wäscht:wusch:gewaschen|weisen::wies:gewiesen|wenden::wandte:gewandt|werben:wirbst,wirbt:warb:geworben'
+      + '|werden:wirst,wird:wurde:geworden,worden|werfen:wirfst,wirft:warf:geworfen|wiegen::wog:gewogen|wissen:weiß,weißt:wusste:gewusst'
+      + '|wollen:will,willst:wollte:gewollt|ziehen::zog:gezogen|zwingen::zwang:gezwungen');
+    var PRES = {}, PRAT = {}, PP = {}, PPX = {};
+    IRR.split('|').forEach(function (e) {
+      var p = e.split(':'), inf = p[0];
+      (p[1] ? p[1].split(',') : []).forEach(function (f) { PRES[f] = inf; });
+      (p[2] ? p[2].split(',') : []).forEach(function (f) {
+        [f, f + 'st', f + 'est', /e$/.test(f) ? f + 'n' : f + 'en', f + 't', f + 'et'].forEach(function (x) { if (!PRAT[x]) PRAT[x] = inf; });
+      });
+      (p[3] ? p[3].split(',') : []).forEach(function (f) { PP[f] = inf; PPX[/^ge/.test(f) ? f.slice(2) : f] = inf; });
+    });
+    var MODAL = { 'können': 1, 'müssen': 1, 'dürfen': 1, 'sollen': 1, 'wollen': 1, 'mögen': 1, 'möchten': 1 };
+    /* 접속법 2식 형태: 동사 원형으로 바꾸지 않는다 */
+    var K2 = /^(würde|wür?dest|würden|würdet|hätte|hättest|hätten|hättet|wäre|wärst|wären|wärt|könnte|könntest|könnten|könntet|müsste|müsstest|müssten|dürfte|dürftest|dürften|möchtest)$/;
+    /* 현재완료를 sein으로 만드는 동사(원형, 전철을 뗀 꼴 포함) */
+    var SEINV = {};
+    ('gehen kommen fahren fliegen laufen rennen schwimmen reiten kriechen springen steigen fallen sinken fliehen reisen wandern klettern'
+      + ' segeln joggen folgen begegnen landen starten bleiben sein werden passieren geschehen gelingen sterben wachsen verschwinden'
+      + ' entstehen erscheinen ziehen treten fließen rutschen stürzen aufstehen einschlafen aufwachen umziehen umsteigen einsteigen aussteigen'
+      + ' zurückkehren aufwachsen abreisen verreisen werden gleiten weichen schleichen eilen').split(' ').forEach(function (v) { SEINV[v] = 1; });
+    var SEP = ('zurecht zusammen zurück zuvor voraus vorbei voran vorüber weiter wieder heraus herein herauf herunter herum hervor herbei'
+      + ' hinaus hinein hinauf hinunter hinüber hinzu entgegen entlang gegenüber spazieren kennen nieder dabei davon dazu empor'
+      + ' fest fort frei heim klar kaputt statt teil fern los weg mit nach vor ab an auf aus bei ein her hin um zu dar durch').split(' ');
+    var SEPS = {}; SEP.forEach(function (x) { SEPS[x] = 1; });
+    var INSEP = /^(be|emp|ent|er|ge|miss|ver|zer|über|unter|wider|hinter)(.{3,})$/;
+    var WQ = {}; ('wer wen wem wessen was wo woher wohin wann warum wieso weshalb weswegen wie welche welcher welches welchem welchen wozu womit wofür worüber worauf woran wovon wodurch worin').split(' ').forEach(function (x) { WQ[x] = 1; });
+    function set(s) { var o = {}; s.split(' ').forEach(function (x) { o[x] = 1; }); return o; }
+    var COORD = set('und oder aber denn sondern');
+    var SUBJ = set('weil dass wenn ob als obwohl obgleich obschon damit nachdem bevor ehe während seit seitdem bis sobald solange falls sofern indem sodass zumal wie');
+    var REL = set('der die das den dem deren dessen denen welcher welche welches welchem welchen wo was');
+    var PREP = set('an auf aus bei durch für gegen hinter in mit nach neben ohne über um unter von vor während wegen zu zwischen');
+    var INFZ = set('um ohne statt anstatt');
+    var OPEN = set('der die den dem des ein eine einen einem einer eines kein keine keinen keinem mein meine meinen meinem dein deine sein seine ihre unser unsere euer eure'
+      + ' am im zum zur vom beim ins ans aufs an auf aus bei durch für gegen hinter in mit nach neben ohne über um unter von vor während wegen zu zwischen seit bis');
+    var STOP = {}; ('nicht nichts auch noch schon sehr gern gerne heute morgen gestern jetzt oft immer nie niemals hier dort da dann also aber und oder denn doch ja nein mal nur ganz wieder bald später früher zuerst endlich leider vielleicht wirklich eigentlich natürlich zusammen allein selbst selten unten oben vorne hinten draußen drinnen viel mehr wenig etwas alles jemand niemand man es er sie wir ihr ich du mich dich uns euch sich mir dir ihm ihn ihnen der die das den dem des ein eine einen einem einer eines kein keine keinen keinem keiner mein meine meinen meinem meiner dein deine sein seine ihre unser unsere euer eure fast schnell langsam lange kurz gut schlecht neu alt groß klein heiß kalt warm müde krank gesund jetzt sofort meistens manchmal gerade erst bereits damals montags abends morgens nachts mittags täglich weit nah links rechts geradeaus nebenan zuhause gestern vorgestern übermorgen jedes jeden jede jeder diese dieser dieses diesem diesen offen trocken eben unten oben hinten drinnen draußen zusammen morgen selten eigen zufrieden verschieden besonders ungefähr insgesamt erstens zweitens drittens').split(' ').forEach(function (x) { STOP[x] = 1; });
+    /* 첫 낱말이 이 목록에 있으면 소문자로 쓴다(관사·대명사·부사 등). 명사·이름은 그대로 */
+    var LOW = {}; ('der die das den dem des ein eine einen einem einer eines kein keine keinen keinem keiner keines mein meine meinen meinem meiner meines dein deine deinen deinem deiner deines sein seine seinen seinem seiner seines ihr ihre ihren ihrem ihrer ihres unser unsere unseren unserem unserer unseres euer eure euren eurem eurer eures'
+      + ' ich du er es wir sie man mich dich uns euch sich mir dir ihm ihn ihnen jemand niemand etwas nichts alles alle allen dies diese dieser dieses diesem diesen jede jeder jedes jedem jeden viele vielen manche einige beide andere'
+      + ' wer wen wem was wo woher wohin wann warum wieso weshalb wie welche welcher welches wozu womit wofür worüber worauf woran wovon'
+      + ' ab an am ans auf aufs aus bei beim bis durch für gegen hinter in im ins mit nach neben ohne seit trotz über um unter von vom vor während wegen zu zum zur zwischen außer'
+      + ' heute gestern morgen vorgestern übermorgen jetzt nun bald gerade eben schon noch erst bereits inzwischen damals früher später zuerst dann danach anschließend schließlich endlich oft manchmal immer nie selten meistens'
+      + ' hier dort da leider hoffentlich vielleicht wahrscheinlich natürlich eigentlich wirklich sogar nur auch deshalb deswegen darum trotzdem außerdem morgens mittags abends nachts montags sonntags samstags täglich letzte letzten nächste nächsten'
+      + ' gern gerne lieber sehr ziemlich zusammen allein wieder einmal nicht erstens zweitens drittens viertens zunächst zuletzt übrigens jedenfalls deswegen also sonst dennoch allerdings jedoch'
+      + ' und oder aber denn sondern weil dass wenn ob als obwohl damit nachdem bevor während seitdem sobald solange falls indem sodass').split(' ').forEach(function (x) { LOW[x] = 1; });
+
+    function dt(s) { return /(?:[dt]|[^aeiouäöülrh][mn])$/.test(s); }
+    function inf(s) { return /(?:[^aeiouäöü]|ei|au|eu|äu)e[lr]$/.test(s) ? s + 'n' : s + 'en'; }
+    function vowel(s) { return /[aeiouäöüy]/.test(s); }
+    /* 정동사 → { v: 원형, past: 과거형 여부 }. ich: 주어 ich 가 있는 문장(…te 가 현재형일 수도 있음) */
+    function table(f) {
+      var m;
+      if (PRES[f]) return { v: PRES[f], past: false };
+      if (PRAT[f]) return { v: PRAT[f], past: true };
+      if ((m = INSEP.exec(f))) { if (PRES[m[2]]) return { v: m[1] + PRES[m[2]], past: false }; if (PRAT[m[2]]) return { v: m[1] + PRAT[m[2]], past: true }; }
+      return null;
+    }
+    function fin(f, past, ich, du) {
+      if (!/^[a-zäöüß]+$/.test(f) || STOP[f] || K2.test(f)) return null;
+      var r = table(f), i, x, t, s = null;
+      /* 부문장에서는 분리 전철이 붙어 있다: abfährt → ab + fährt */
+      for (i = 0; !r && i < SEP.length; i++) { x = SEP[i]; if (f.indexOf(x) === 0 && f.length > x.length + 2 && (t = table(f.slice(x.length)))) r = { v: x + t.v, past: t.past }; }
+      if (r) {
+        if (r.past && /^(sollte|wollte)(n|st|t)?$/.test(f) && !past) return null; /* 접속법 2식일 수 있다 */
+        return r;
+      }
+      if (past && (t = /^(.+?)(e?)te(st)?$/.exec(f))) {
+        if (ich && !t[3]) return null;
+        if (t[2] && dt(t[1])) s = t[1]; else if (!t[2] && !/[dt]$/.test(t[1])) s = t[1]; else return null;
+        return s.length > 1 && vowel(s) ? { v: inf(s), past: true } : null;
+      }
+      if (past && /te[nt]$/.test(f)) return null;
+      if (/^[a-zäöüß]+[^e]en$/.test(f) || /(?:[^aeiouäöü]|ei|au|eu|äu)e[lr]n$/.test(f)) return { v: f, past: false };
+      if (/est$/.test(f) && dt(f.slice(0, -3)) && du) s = f.slice(0, -3);
+      else if (/st$/.test(f) && du && !/(?:ss|ß|tz|z|x)t$/.test(f)) s = f.slice(0, -2);
+      else if (/st$/.test(f) && !du) s = f.slice(0, -1);
+      else if (/et$/.test(f) && dt(f.slice(0, -2))) s = f.slice(0, -2);
+      else if (/t$/.test(f)) s = f.slice(0, -1);
+      else if (/e$/.test(f)) s = f.slice(0, -1);
+      return s && s.length > 1 && vowel(s) ? { v: inf(s), past: false } : null;
+    }
+    /* 과거분사 → 원형 */
+    function part(p) {
+      if (!/^[a-zäöüß]+$/.test(p) || p.length < 4) return null;
+      if (PP[p]) return PP[p];
+      var i, x, r;
+      for (i = 0; i < SEP.length; i++) {
+        x = SEP[i];
+        if (p.indexOf(x) === 0 && p.length > x.length + 3 && (p.substr(x.length, 2) === 'ge' || /iert$/.test(p))) { r = part(p.slice(x.length)); if (r) return x + r; }
+      }
+      if (/iert$/.test(p)) return p.slice(0, -1) + 'en';
+      if (/^ge.+t$/.test(p)) { x = p.slice(2, -1); if (/et$/.test(p) && dt(p.slice(2, -2))) x = p.slice(2, -2); return vowel(x) ? inf(x) : null; }
+      var m = INSEP.exec(p);
+      if (m && m[1] !== 'ge') {
+        if (PPX[m[2]]) return m[1] + PPX[m[2]];
+        if (/t$/.test(m[2])) { x = m[2].slice(0, -1); if (/et$/.test(m[2]) && dt(m[2].slice(0, -2))) x = m[2].slice(0, -2); return vowel(x) ? m[1] + inf(x) : null; }
+      }
+      return null;
+    }
+    function isInf(w) { return /^[a-zäöüß]+$/.test(w) && !STOP[w] && (/[^e]en$/.test(w) || /e[lr]n$/.test(w) || w === 'sein' || w === 'tun'); }
+    function koPast(ko) {
+      var t = String(ko || '').replace(/[^가-힣\s]/g, ' ').trim().split(/\s+/).slice(-2).join(''), i, c;
+      for (i = 0; i < t.length; i++) { c = t.charAt(i); if (jong(c) === 20 && c !== '있' && c !== '겠') return true; }
+      return false;
+    }
+    function norm(s) { return low(s).replace(/[„“”"‚‘’'«»,;:]/g, ' ').replace(/[.!?…]+\s*$/, '').replace(/\s+/g, ' ').trim(); }
+    function bare(c) { return c.replace(/\s*[,;]\s*$/, ''); }
+    function lowFirst(c) { var m = /^([A-ZÄÖÜ][a-zäöüß]*)(.*)$/.exec(c); return m && LOW[low(m[1])] ? low(m[1]) + m[2] : c; }
+    function seed(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+    /* 낱말 목록을 섞는다: 어떤 낱말도 제자리에 두지 않는다(낱말이 둘이면 자리만 바꾼다) */
+    function shuffle(a) {
+      var n = a.length, r = seed(a.join('|')), best = null, k, i, j, t, q, ok;
+      if (n < 2) return a.slice();
+      if (n === 2) return [a[1], a[0]];
+      for (k = 0; k < 400 && !best; k++) {
+        q = a.slice();
+        for (i = n - 1; i > 0; i--) { r = (Math.imul(r ^ (r >>> 15), 2246822507) + 0x6D2B79F5) >>> 0; j = r % (i + 1); t = q[i]; q[i] = q[j]; q[j] = t; }
+        ok = true; for (i = 0; i < n; i++) if (q[i] === a[i]) { ok = false; break; }
+        if (ok) best = q;
+      }
+      return best || a.slice(1).concat(a[0]);
+    }
+    /* 동사 묶음: 정동사(r)와 그 곁의 부정사·과거분사(t: 정동사 쪽으로 가까운 것이 끝) → { v, tag, n: 함께 쓴 낱말 수 } */
+    function cluster(r, t) {
+      var a = t.length ? low(t[t.length - 1]) : '', b = t.length > 1 ? low(t[t.length - 2]) : '', pp, base;
+      if ((r.v === 'haben' || r.v === 'sein') && a && (pp = part(a))) {
+        base = pp.replace(/^(?:zurück|zusammen|weiter|vorbei|ab|an|auf|aus|ein|los|mit|nach|um|vor|weg|zu|hin|her|fort|heim)/, '');
+        if (r.v === 'sein' && !SEINV[pp] && !SEINV[base]) return { v: 'sein', tag: r.past ? '과거형' : '', n: 0 };
+        if (r.v === 'haben' && pp === 'fallen') pp = 'gefallen';
+        return { v: pp, tag: r.past ? '과거완료' : '현재완료', n: 1 };
+      }
+      if (r.v === 'werden' && a && (pp = part(a))) return { v: pp, tag: r.past ? '과거 수동' : '수동', n: 1 };
+      if (r.v === 'werden' && a && isInf(a)) return r.past ? null : { v: a, tag: '미래형', n: 1 };
+      if ((MODAL[r.v] || r.v === 'lassen') && a === 'werden' && b && (pp = part(b))) return { v: pp + ' ' + r.v, tag: r.past ? '과거 수동' : '수동', n: 2 };
+      if (MODAL[r.v] && (a === 'haben' || a === 'sein') && b && part(b)) return null;
+      if ((MODAL[r.v] || r.v === 'lassen') && a && isInf(a)) return { v: a + ' ' + r.v, tag: r.past ? '과거형' : '', n: 1 };
+      return { v: r.v, tag: r.past ? '과거형' : '', n: 0 };
+    }
+    /* 정답 순서의 낱말 목록을 쉼표와 접속사(und, aber …)에서 문장 단위로 나눈다 */
+    function split(C) {
+      var cl = [], cur = [];
+      C.forEach(function (c, k) {
+        if (cur.length && COORD[low(c)]) { cl.push(cur); cur = []; }
+        cur.push(k);
+        if (/[,;]\s*$/.test(c)) { cl.push(cur); cur = []; }
+      });
+      if (cur.length) cl.push(cur);
+      return cl;
+    }
+    /* 정답 순서의 낱말 목록 C 에서 문장마다 정동사를 원형으로 바꿔 그 문장 끝에 둔다. 확실하지 않으면 null */
+    function verb(C, ans, ko) {
+      if (/!\s*$/.test(ans) || C.some(function (c) { return /[,;:]/.test(c.replace(/[,;]\s*$/, '')); })) return null;
+      var q = /\?\s*$/.test(ans), past = koPast(ko), ich = C.some(function (c) { return low(c) === 'ich'; }), du = C.some(function (c) { return low(c) === 'du'; });
+      var CW = C.map(function (c) { return bare(c).split(/\s+/); }), cl = split(C), out = [], prev = '', ok = true;
+      cl.forEach(function (idx, ci) {
+        if (!ok) return;
+        var w = idx.map(function (k) { return low(CW[k][0]); }), w0 = w[0], kind, list = [], v, r, res, j, x, fp, fk, all;
+        var lastW = idx.length ? low(CW[idx[idx.length - 1]][CW[idx[idx.length - 1]].length - 1]) : '';
+        var allW = []; idx.forEach(function (k) { allW = allW.concat(CW[k].map(low)); });
+        if (cl.length > 1 && SUBJ[w0] && !(ci === 0 && q && w0 === 'wie')) kind = 'sub';
+        else if (cl.length > 1 && ci > 0 && (REL[w0] || WQ[w0] || (PREP[w0] && CW[idx[0]].length > 1 && REL[low(CW[idx[0]][1])]))) kind = 'sub';
+        else if (INFZ[w0] && (allW[allW.length - 2] === 'zu' || /zu[a-zäöüß]+en$/.test(lastW))) kind = 'zu';
+        else if (SUBJ[w0] || REL[w0] && ci > 0) { ok = false; return; }
+        else if (COORD[w0]) kind = 'v2c';
+        else if (ci === 1 && prev === 'sub') kind = 'v1';
+        else if (ci === 0 && q && !WQ[w0]) kind = 'v1';
+        else kind = 'v2';
+        if (kind === 'zu') { idx.forEach(function (k) { list.push(bare(C[k])); }); out.push(list); prev = kind; return; }
+        if (kind === 'sub') {
+          all = []; idx.forEach(function (k) { CW[k].forEach(function (x, wi) { all.push({ k: k, wi: wi, w: x }); }); });
+          if (all.length < 3) { ok = false; return; }
+          r = fin(low(all[all.length - 1].w), past, ich, du);
+          if (!r) { ok = false; return; }
+          res = cluster(r, all.slice(1, -1).map(function (x) { return x.w; }));
+          if (!res) { ok = false; return; }
+          var cut = {}; for (j = 0; j <= res.n; j++) cut[all.length - 1 - j] = 1;
+          var cw = {}; all.forEach(function (x, i) { if (!cut[i]) (cw[x.k] = cw[x.k] || []).push(x.w); });
+          idx.forEach(function (k) { if (cw[k]) list.push(cw[k].join(' ')); });
+          list.push(res.v + (res.tag ? ' (' + res.tag + ')' : ''));
+          out.push(list); prev = kind; return;
+        }
+        var o = kind === 'v2c' ? 1 : 0;
+        if (o && CW[idx[0]].length !== 1) { ok = false; return; }
+        fp = kind === 'v1' ? o : o + 1;
+        if (fp >= idx.length) { ok = false; return; }
+        /* 앞자리(Vorfeld)가 관사·전치사로 끝나면 낱말이 문장 성분대로 나뉘지 않은 것이다 */
+        if (fp > o && OPEN[low(CW[idx[fp - 1]][CW[idx[fp - 1]].length - 1])]) { ok = false; return; }
+        fk = idx[fp];
+        if (CW[fk].length !== 1 || (fp > 0 && /^[A-ZÄÖÜ]/.test(CW[fk][0]))) { ok = false; return; }
+        r = fin(low(CW[fk][0]), past, ich, du);
+        if (!r) { ok = false; return; }
+        all = []; idx.slice(fp + 1).forEach(function (k) { CW[k].forEach(function (x, wi) { all.push({ k: k, wi: wi, w: x }); }); });
+        var t = all.map(function (x) { return x.w; });
+        res = cluster(r, t);
+        if (!res) { ok = false; return; }
+        v = res.v; var n = res.n, a = t.length ? low(t[t.length - 1]) : '';
+        if (!n && a && SEPS[a] && all.length > 1) { v = a === 'spazieren' ? 'spazieren ' + r.v : a + r.v; n = 1; }
+        if ((MODAL[r.v] || r.v === 'lassen' || r.v === 'werden') && v === r.v && a && isInf(a)) { ok = false; return; }
+        var cut2 = {}; for (j = 0; j < n; j++) cut2[all.length - 1 - j] = 1;
+        var cw2 = {}; all.forEach(function (x, i) { if (!cut2[i]) (cw2[x.k] = cw2[x.k] || []).push(x.w); });
+        idx.forEach(function (k, p) { if (p < fp) list.push(bare(C[k])); else if (p > fp && cw2[k]) list.push(cw2[k].join(' ')); });
+        list.push(v + (res.tag ? ' (' + res.tag + ')' : ''));
+        out.push(list); prev = kind;
+      });
+      if (!ok || !out.length) return null;
+      return [].concat.apply([], out);
+    }
+    /* 키워드 낱말(chunks)이 정답 문장의 낱말 그대로이면(예전 어순 문항) 고친 목록을, 아니면 null 을 돌려준다 */
+    function words(chunks, ans, ko) {
+      var a = norm(ans), rest = a, used = [], ord = [], j, best, n = chunks.length;
+      if (n < 2 || !a) return null;
+      var nc = chunks.map(norm);
+      while (rest) {
+        best = -1;
+        for (j = 0; j < n; j++) if (!used[j] && nc[j] && (rest === nc[j] || rest.indexOf(nc[j] + ' ') === 0) && (best < 0 || nc[j].length > nc[best].length)) best = j;
+        if (best < 0) return null;
+        used[best] = 1; ord.push(best); rest = rest.slice(nc[best].length).replace(/^\s+/, '');
+      }
+      if (ord.length !== n) return null;
+      var inOrder = ord.every(function (x, k) { return x === k; });
+      var C = ord.map(function (k) { return chunks[k]; }), res;
+      try { res = verb(C, ans, ko); } catch (e) { res = null; }
+      if (res) { res[0] = lowFirst(res[0]); return res; }
+      /* 동사를 확실히 알 수 없으면: 정답 순서 그대로인 목록만 문장 단위로 섞는다 */
+      var first = ord[0], out = chunks.map(function (c, k) { return k === first ? lowFirst(bare(c)) : bare(c); });
+      if (!inOrder) return out.join('|') !== chunks.join('|') ? out : null;
+      var cl = split(C), mixed = [];
+      if (cl.length > 1 && cl.every(function (idx) { return idx.length > 1; })) cl.forEach(function (idx) { mixed = mixed.concat(shuffle(idx.map(function (k) { return out[k]; }))); });
+      else mixed = shuffle(out);
+      return mixed;
+    }
+    window.__sodaWords = words;
+    window.__sodaTerms = function (s, um) { var t = terms(s, false); return um ? ends(t) : t; };
+
+    /* ───── 3. 한 줄 배치: 태그와 문항을 틀로 감싼다 ───── */
+    function kindOf(c) { for (var i = 0; i < c.children.length; i++) if (c.children[i].classList.contains('a5-kind')) return c.children[i]; return null; }
+    function wrap(c) {
+      if (c.classList.contains('soda-c1')) return;
+      var kind = kindOf(c), pk = null, i, n, kids, seen = false, gap = false;
+      if (!kind) return;
+      for (n = kind.nextSibling; n; n = n.nextSibling) if (n.nodeType === 1 && n.classList.contains('a5-pk')) { pk = n; break; }
+      if (!pk) return;
+      var q = document.createElement('span'), x = document.createElement('span'), parts = [];
+      q.className = 'soda-cq'; x.className = 'soda-cx';
+      for (n = kind.nextSibling; n && n !== pk; n = n.nextSibling) parts.push(n);
+      c.insertBefore(q, kind); q.appendChild(kind); q.appendChild(x);
+      parts.forEach(function (p) { x.appendChild(p); });
+      /* 줄바꿈은 띄어쓰기로: 맨 앞·맨 끝의 줄바꿈은 빼고, 사이의 줄바꿈은 한 칸으로 */
+      kids = Array.prototype.slice.call(x.childNodes);
+      for (i = 0; i < kids.length; i++) {
+        n = kids[i];
+        if ((n.nodeType === 1 && n.tagName === 'BR') || (n.nodeType === 3 && !n.data.trim())) { if (seen) gap = true; x.removeChild(n); continue; }
+        if (gap) x.insertBefore(document.createTextNode(' '), n);
+        gap = false; seen = true;
+      }
+      c.classList.add('soda-c1');
+    }
+    function init() {
+      var A = document.getElementById('v-arb');
+      if (!A || A.__sodaCue) return; A.__sodaCue = 1;
+      each(A.querySelectorAll('.a5-cues > li > .a5-cue, .a5-gram > li > .a5-cue'), function (c) {
+        try {
+          var kind = kindOf(c), um = !!kind && kind.classList.contains('a5-k-um');
+          each(c.querySelectorAll('.a5-ko'), function (k) { if (!k.closest('.a5-an')) koText(k, um); });
+          each(c.querySelectorAll('.a5-hint, .a5-kw, .a5-opts'), function (h) { if (!h.closest('.a5-an')) hintText(h); });
+        } catch (e) {}
+      });
+      each(A.querySelectorAll('.a5-cues > li > .a5-cue'), function (c) {
+        try {
+          var kind = kindOf(c), kw = c.querySelector('.a5-kw'), an = c.querySelector('.a5-an > [lang="de"]'), ko = c.querySelector('.a5-ko'), h;
+          var K = kind ? kind.classList : null, ans = an ? an.textContent : '';
+          if (K && K.contains('a5-k-um') && ko && ans) parenOff(ko, ans);
+          if (K && (K.contains('a5-k-tr') || K.contains('a5-k-st')) && ko) patch(c, ko);
+          if (K && K.contains('a5-k-kw') && kw && ans && !kw.children.length) {
+            var w = words(kw.textContent.split(' · ').map(function (s) { return s.trim(); }), ans, ko ? ko.textContent : '');
+            if (w) kw.textContent = w.join(' · ');
+          }
+        } catch (e) {}
+        try { wrap(c); } catch (e) {}
+      });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  }
+  /* 한 줄 배치 규칙. 화면 글씨 크기(가+/가−)를 바꿔도 함께 커지도록 간격은 em 으로 잡는다 */
+  var CUE_CSS = (function () {
+    var S = '#v-arb .ab5';
+    var all = [
+      S + ' ol.a5-cues{display:block!important;grid-template-columns:none!important;column-count:auto!important;columns:auto!important}',
+      S + ' ol.a5-cues>li:not(:last-child){border-bottom:1px solid var(--line-2,#EEEAE0)!important}',
+      S + ' .a5-cues>li>.a5-cue.soda-c1{display:grid!important;grid-template-columns:max-content minmax(0,1fr) max-content;column-gap:.85em;row-gap:0;align-items:baseline}',
+      S + ' .a5-cue.soda-c1>.soda-cq{display:contents}',
+      S + ' .a5-cue.soda-c1>.soda-cq>.a5-kind{grid-column:1;grid-row:1;margin:0!important;min-width:6.9em;text-align:center;box-sizing:border-box}',
+      S + ' .a5-cue.soda-c1>.soda-cq>.soda-cx{grid-column:2;grid-row:1;display:block;min-width:0}',
+      S + ' .a5-cue.soda-c1>.a5-pk{grid-column:3;grid-row:1;margin:0!important;white-space:nowrap}',
+      S + ' .a5-cue.soda-c1>.a5-an{grid-column:2/-1;grid-row:2;margin-top:.45em!important}',
+      /* 힌트 칸은 글처럼 흐르게 해서(줄이 바뀌면 칸도 이어진다) 양쪽 정렬에서 앞줄 낱말 사이가 벌어지지 않게 한다 */
+      S + ' .soda-cx>.a5-hint{display:inline!important;margin:0 0 0 .25em!important;padding:0 .5em;-webkit-box-decoration-break:clone;box-decoration-break:clone}',
+      S + ' .soda-cx>.a5-ko+[lang="de"]{margin-left:.35em}',
+      S + ' .soda-cx>.a5-dlg{display:inline!important;margin:0!important}',
+      S + ' .soda-cx>.a5-dlg>b{display:inline!important;padding:0!important;margin:0 .4em 0 0}',
+      S + ' .soda-cx>.a5-dlg>b~b{margin-left:.9em}'
+    ];
+    var ph = [
+      ' .a5-cues>li>.a5-cue.soda-c1{grid-template-columns:minmax(0,1fr) max-content;column-gap:.6em}',
+      ' .a5-cue.soda-c1 .soda-cx{word-break:normal}',
+      ' .a5-cue.soda-c1 .soda-cx [lang="de"]{-webkit-hyphens:auto;hyphens:auto}',
+      ' .a5-cue.soda-c1 .soda-cx .a5-hint,' + S + ' .a5-cue.soda-c1 .soda-cx .a5-kw{-webkit-hyphens:manual;hyphens:manual}',
+      ' .a5-cue.soda-c1>.soda-cq{display:block;grid-column:1;grid-row:1;min-width:0}',
+      ' .a5-cue.soda-c1>.soda-cq>.a5-kind{display:inline-block;min-width:0;margin:0 .45em 0 0!important}',
+      ' .a5-cue.soda-c1>.soda-cq>.soda-cx{display:inline}',
+      ' .a5-cue.soda-c1>.a5-pk{grid-column:2}',
+      ' .a5-cue.soda-c1>.a5-an{grid-column:1/-1}'
+    ];
+    return all.join('\n')
+      + '\n@media screen and (max-width:640px){' + ph.map(function (r) { return S + r; }).join('') + '}'
+      + '\n' + ph.map(function (r) { return '@media screen{html[data-device="phone"] ' + S + r + '}'; }).join('');
+  })();
+  var CUE_INJECT = '<style data-soda-cue>' + CUE_CSS + '</style><script>(' + sodaCue.toString() + ')();<\/script>';
+  /* ⟪/soda-cue⟫ */
   function injectFS(html) {
     /* Übungen: 문제 앞 레벨 표시(A1·A2·B1·B2 배지)를 그리지 않는다 — 문제 카드의 LevelBadge, Teil 6 쓰기 과제의 badge() */
     html = html.replace(/(const LevelBadge = \(\{\s*level\s*\}\) => \{)/g, '$1 return null;')
@@ -831,7 +1332,7 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
     var hm = /<head(\s[^>]*)?>/i.exec(html);
     if (hm) html = html.slice(0, hm.index + hm[0].length) + MIX_INJECT + (html.indexOf('/SODA-LERNPORTAL/sync.js') < 0 ? SYNC_INJECT : '') + html.slice(hm.index + hm[0].length);
     var h = html.indexOf('</head>');
-    if (h >= 0) html = html.slice(0, h) + '<style data-soda-tools>' + TOOLS_CSS + '</style><style data-soda-justify>' + JUSTIFY_CSS + '</style>' + PRINT_INJECT + NAV_INJECT + html.slice(h);
+    if (h >= 0) html = html.slice(0, h) + '<style data-soda-tools>' + TOOLS_CSS + '</style><style data-soda-justify>' + JUSTIFY_CSS + '</style>' + PRINT_INJECT + NAV_INJECT + CUE_INJECT + html.slice(h);
     var i = html.lastIndexOf('</body>');
     return i < 0 ? html + FS_INJECT : html.slice(0, i) + FS_INJECT + html.slice(i);
   }
