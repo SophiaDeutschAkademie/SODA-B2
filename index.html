@@ -826,7 +826,7 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
   /* ⟪soda-cue⟫ */
   /* Arbeitsblatt 돌아가며 말하기 문항 (2026-12-17, 챕터 안에서 실행). Teil 1 돌아가며 말하기(.a5-cues)와 Teil 3 문법 문항(.a5-gram)을 손본다.
      1) 한 문항을 한 줄에: 번호 · 문항 종류 태그 · 문항(지시문, 문장, 힌트) · 「정답」 버튼을 한 줄에 놓고, 정답은 그 아래에 나온다.
-        문항 목록은 두 단으로 나누지 않고 한 단으로 놓는다. 좁은 화면(640px 이하, 핸드폰)에서는 태그 뒤로 문항이 이어서 흐르고 「정답」은 오른쪽에 둔다.
+        문항 목록은 두 단으로 나누지 않고 한 단으로 놓는다. 같은 종류가 이어지는 문항은 태그를 묶음 맨 위에 한 번만 보인다. 좁은 화면(640px 이하, 핸드폰)에서는 태그 뒤로 문항이 이어서 흐르고 「정답」은 오른쪽에 둔다.
         문항 글은 틀(.soda-cq 태그+문항, .soda-cx 문항)로 감싸기만 하고 원래 요소는 그대로 옮긴다. 문항 안의 줄바꿈(<br>)은 띄어쓰기로 바꾼다.
         힌트 칸은 글처럼 흘러 줄이 바뀌면 칸도 다음 줄로 이어진다. 좁은 화면에서는 Explikation 처럼 한국어도 글자 단위로 줄을 바꾼다.
      2) 지시문 표현 통일: 문법 용어는 한국어로 쓴다(Perfekt → 현재완료, Präteritum → 과거형, Passiv → 수동, Konjunktiv II → 접속법 2식 …).
@@ -1261,6 +1261,21 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       }
       c.classList.add('soda-c1');
     }
+    /* 같은 종류의 문항이 이어지면 태그를 묶음 맨 위(번호 위)에 한 번만 보인다. 문항 안의 태그는 감춘다 */
+    function group(ol) {
+      var prev = '';
+      each(ol.children, function (li) {
+        var c = li.tagName === 'LI' ? li.querySelector('.a5-cue.soda-c1') : null, k = c ? c.querySelector('.soda-cq > .a5-kind') : null, m, h;
+        if (!k || !(m = /a5-k-\w+/.exec(k.className))) { prev = ''; return; }
+        li.classList.add('soda-gi');
+        if (m[0] !== prev) {
+          h = document.createElement('div'); h.className = 'soda-gh';
+          h.appendChild(k.cloneNode(true));
+          li.insertBefore(h, li.firstChild);
+        }
+        prev = m[0];
+      });
+    }
     function init() {
       var A = document.getElementById('v-arb');
       if (!A || A.__sodaCue) return; A.__sodaCue = 1;
@@ -1283,6 +1298,7 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
         } catch (e) {}
         try { wrap(c); } catch (e) {}
       });
+      each(A.querySelectorAll('ol.a5-cues'), function (ol) { try { group(ol); } catch (e) {} });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   }
@@ -1307,7 +1323,15 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       /* 둘째 줄: 예문·힌트·키워드. 대화는 원래대로 질문 한 줄, 대답 한 줄 */
       S + ' .soda-cx>.soda-ex{display:block;margin-top:.3em;text-align:left}',
       S + ' .soda-ex>.a5-hint:first-child{margin-left:0!important}',
-      S + ' .soda-cx>.a5-dlg{margin:0!important;row-gap:.3em}'
+      S + ' .soda-cx>.a5-dlg{margin:0!important;row-gap:.3em}',
+      /* 태그 묶음: 묶음 첫 문항 위에 태그 한 줄, 문항은 번호 · 문항 · 「정답」 */
+      S + ' .a5-cues>li.soda-gi>.soda-gh{grid-column:1/-1;line-height:1}',
+      S + ' .a5-cues>li.soda-gi>.soda-gh>.a5-kind{margin:0!important;min-width:6.9em;text-align:center;box-sizing:border-box;vertical-align:0}',
+      S + ' .a5-cues>li.soda-gi>.a5-cue.soda-c1{grid-template-columns:minmax(0,1fr) max-content}',
+      S + ' .a5-cues>li.soda-gi>.a5-cue.soda-c1>.soda-cq>.a5-kind{display:none!important}',
+      S + ' .a5-cues>li.soda-gi>.a5-cue.soda-c1>.soda-cq>.soda-cx{grid-column:1}',
+      S + ' .a5-cues>li.soda-gi>.a5-cue.soda-c1>.a5-pk{grid-column:2}',
+      S + ' .a5-cues>li.soda-gi>.a5-cue.soda-c1>.a5-an{grid-column:1/-1}'
     ];
     var ph = [
       ' .a5-cues>li>.a5-cue.soda-c1{grid-template-columns:minmax(0,1fr) max-content;column-gap:.6em}',
