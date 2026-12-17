@@ -835,7 +835,8 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
         바꿔 말하기 지시문 끝의 괄호에 정답 낱말이 그대로 들어 있으면 괄호를 뺀다(「단서가 있는 추측으로 바꿉니다(anscheinend).」).
         다만 지시문이 「…로 바꿉니다」로 바꿀 틀을 말하거나 괄호 낱말이 문형 제목에 있을 때만 빼고,
         「장소를 바꿉니다(in Hamburg)」처럼 바꿀 내용을 알려 주는 괄호는 둔다.
-        선생님이 짚어 준 번역·상황 문항은 힌트를 고친다(PATCH).
+        번역·상황 문항의 힌트는 챕터 파일에서 고쳤다: 정답에 쓰는 낱말·동사만 「 · 」로 주고(동사는 원형, 시제·태는 괄호),
+        고르기 보기·한국어 설명·이 문형에서 연습하는 표현은 넣지 않는다.
      3) 예전 어순 문항에서 온 키워드 문항: 낱말이 정답 문장의 낱말 그대로이면(동사가 이미 변형됨) 정동사를 원형으로 바꿔 맨 끝에 두고
         분리 전철은 동사에 붙인다(passt … auf → aufpassen). 현재완료·과거형·수동 등은 새로 쓴 키워드 문항처럼 괄호로 적는다.
         문장 구조를 확실히 알 수 없는 문항(쉼표, 부문장, 접속사로 이은 문장, 명령문, 접속법 2식 등)은 동사를 그대로 두고,
@@ -941,7 +942,8 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       var A = cw(ans), i, n, t, p, x, kern = k.closest('.a5-kern'), h = kern && (kern.querySelector('.a5-kern-h h3') || kern.querySelector('h3'));
       var P = cw(h ? h.textContent : ''), tgt = /로 바꿉니다/.test(k.textContent);
       if (!A.length || (!tgt && !P.length)) return;
-      function off(y) { var w = cw(y); return w.length > 0 && hits(w, A) && (tgt || w.every(function (v) { return hits([v], P); })); }
+      /* 「질문으로 바꿉니다(Wie oft …?)」처럼 어떤 질문인지 정해 주는 괄호도 둔다 */
+      function off(y) { var w = cw(y); return !/\?/.test(y) && w.length > 0 && hits(w, A) && (tgt || w.every(function (v) { return hits([v], P); })); }
       for (i = 0; i < k.childNodes.length; i++) {
         n = k.childNodes[i];
         if (n.nodeType === 1 && n.getAttribute('lang') === 'de') {
@@ -956,26 +958,7 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       }
       k.normalize();
     }
-    /* 선생님이 짚어 준 번역·상황 문항의 힌트(2026-12-17): 한국어 문장이 같으면 힌트를 바꾼다(빈 글이면 힌트를 뺀다).
-       정답에 꼭 들어가는 낱말·동사는 힌트에 넣고, 정답을 그대로 알려 주는 낱말과 정답과 맞지 않는 보기는 뺀다 */
-    var PATCH = {
-      '그 당첨 안내문은 진짜처럼 보이지만 실제로는 사기꾼이 보낸 것입니다.': 'die Gewinnmitteilung · echt aussehen · in Wirklichkeit · von Betrügern kommen',
-      '그는 우리를 잊어버린 모양이다. (단서가 있음)': 'vergessen',
-      '그 사진은 겉보기에는 조용한 해변 같지만, 스튜디오에서 찍은 모양이다.': 'scheinbar · anscheinend · zeigen · im Studio machen (과거 수동)',
-      '친구가 그 쇼핑몰이 왜 수상한지 묻습니다. 이유 두 가지를 말합니다.': 'erstens · alles · zu billig · zweitens · keine Adresse'
-    };
-    function patch(c, k) {
-      var key = k.textContent.replace(/\s+/g, ' ').trim(), v = PATCH[key], h;
-      if (v === undefined) return false;
-      h = c.querySelector('.a5-hint');
-      if (!v) { if (h) h.parentNode.removeChild(h); return true; }
-      if (!h) {
-        h = document.createElement('span'); h.className = 'a5-hint'; h.setAttribute('lang', 'de');
-        k.parentNode.insertBefore(h, k.nextSibling); k.parentNode.insertBefore(document.createElement('br'), h);
-      }
-      h.textContent = v;
-      return true;
-    }
+    /* 번역·상황 문항의 힌트는 챕터 파일에서 직접 고쳤다(2026-12-17, 문항 전체 검토) */
 
     /* ───── 2. 예전 어순 문항의 낱말: 동사 원형 ───── */
     /* 원형:2·3인칭 단수 등 불규칙 현재형:과거형(1·3인칭 단수):과거분사 */
@@ -1203,10 +1186,15 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
         v = res.v; var n = res.n, a = t.length ? low(t[t.length - 1]) : '';
         if (!n && a && SEPS[a] && all.length > 1) { v = a === 'spazieren' ? 'spazieren ' + r.v : a + r.v; n = 1; }
         if ((MODAL[r.v] || r.v === 'lassen' || r.v === 'werden') && v === r.v && a && isInf(a)) { ok = false; return; }
+        /* 「lesen können · möchte」처럼 화법조동사·lassen 의 부정사가 다른 낱말과 한 묶음이면 묶음을 쪼개지 않고 화법조동사 원형만 끝에 둔다 */
+        if (n && all.length - n > 0 && all[all.length - n].wi > 0 && (MODAL[r.v] || r.v === 'lassen') && isInf(a)) { v = r.v; n = 0; res = { tag: r.past ? '과거형' : '' }; }
         var cut2 = {}; for (j = 0; j < n; j++) cut2[all.length - 1 - j] = 1;
         var cw2 = {}; all.forEach(function (x, i) { if (!cut2[i]) (cw2[x.k] = cw2[x.k] || []).push(x.w); });
         idx.forEach(function (k, p) { if (p < fp) list.push(bare(C[k])); else if (p > fp && cw2[k]) list.push(cw2[k].join(' ')); });
-        list.push(v + (res.tag ? ' (' + res.tag + ')' : ''));
+        /* 한국어 문장 없이 낱말만 주는 예·아니요 질문은 질문이라는 것을 알려 준다(지은 문항의 「besuchen (질문)」과 같게) */
+        var tags = res.tag ? [res.tag] : [];
+        if (kind === 'v1' && ci === 0 && q && !/\?/.test(ko || '')) tags.push('질문');
+        list.push(v + (tags.length ? ' (' + tags.join(', ') + ')' : ''));
         out.push(list); prev = kind;
       });
       if (!ok || !out.length) return null;
@@ -1229,8 +1217,9 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       try { res = verb(C, ans, ko); } catch (e) { res = null; }
       if (res) { res[0] = lowFirst(res[0]); return res; }
       /* 동사를 확실히 알 수 없으면: 정답 순서 그대로인 목록만 문장 단위로 섞는다 */
-      var first = ord[0], out = chunks.map(function (c, k) { return k === first ? lowFirst(bare(c)) : bare(c); });
-      if (!inOrder) return out.join('|') !== chunks.join('|') ? out : null;
+      var first = ord[0], out;
+      if (!inOrder) { out = chunks.map(function (c, k) { return k === first ? lowFirst(c) : c; }); return out.join('|') !== chunks.join('|') ? out : null; }
+      out = chunks.map(function (c, k) { return k === first ? lowFirst(bare(c)) : bare(c); });
       var cl = split(C), mixed = [];
       if (cl.length > 1 && cl.every(function (idx) { return idx.length > 1; })) cl.forEach(function (idx) { mixed = mixed.concat(shuffle(idx.map(function (k) { return out[k]; }))); });
       else mixed = shuffle(out);
@@ -1277,7 +1266,6 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
           var kind = kindOf(c), kw = c.querySelector('.a5-kw'), an = c.querySelector('.a5-an > [lang="de"]'), ko = c.querySelector('.a5-ko'), h;
           var K = kind ? kind.classList : null, ans = an ? an.textContent : '';
           if (K && K.contains('a5-k-um') && ko && ans) parenOff(ko, ans);
-          if (K && (K.contains('a5-k-tr') || K.contains('a5-k-st')) && ko) patch(c, ko);
           if (K && K.contains('a5-k-kw') && kw && ans && !kw.children.length) {
             var w = words(kw.textContent.split(' · ').map(function (s) { return s.trim(); }), ans, ko ? ko.textContent : '');
             if (w) kw.textContent = w.join(' · ');
@@ -1301,6 +1289,8 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       S + ' .a5-cue.soda-c1>.a5-pk{grid-column:3;grid-row:1;margin:0!important;white-space:nowrap}',
       S + ' .a5-cue.soda-c1>.a5-an{grid-column:2/-1;grid-row:2;margin-top:.45em!important}',
       /* 힌트 칸은 글처럼 흐르게 해서(줄이 바뀌면 칸도 이어진다) 양쪽 정렬에서 앞줄 낱말 사이가 벌어지지 않게 한다 */
+      /* 힌트·키워드 낱말은 줄 끝에서 하이픈으로 나누지 않는다(낱말 조각이 그대로 보이게) */
+      S + ' .a5-cue.soda-c1 .soda-cx .a5-hint,' + S + ' .a5-cue.soda-c1 .soda-cx .a5-kw{-webkit-hyphens:manual!important;hyphens:manual!important}',
       S + ' .soda-cx>.a5-hint{display:inline!important;margin:0 0 0 .25em!important;padding:0 .5em;-webkit-box-decoration-break:clone;box-decoration-break:clone}',
       S + ' .soda-cx>.a5-ko+[lang="de"]{margin-left:.35em}',
       S + ' .soda-cx>.a5-dlg{display:inline!important;margin:0!important}',
@@ -1311,7 +1301,6 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
       ' .a5-cues>li>.a5-cue.soda-c1{grid-template-columns:minmax(0,1fr) max-content;column-gap:.6em}',
       ' .a5-cue.soda-c1 .soda-cx{word-break:normal}',
       ' .a5-cue.soda-c1 .soda-cx [lang="de"]{-webkit-hyphens:auto;hyphens:auto}',
-      ' .a5-cue.soda-c1 .soda-cx .a5-hint,' + S + ' .a5-cue.soda-c1 .soda-cx .a5-kw{-webkit-hyphens:manual;hyphens:manual}',
       ' .a5-cue.soda-c1>.soda-cq{display:block;grid-column:1;grid-row:1;min-width:0}',
       ' .a5-cue.soda-c1>.soda-cq>.a5-kind{display:inline-block;min-width:0;margin:0 .45em 0 0!important}',
       ' .a5-cue.soda-c1>.soda-cq>.soda-cx{display:inline}',
