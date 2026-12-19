@@ -512,14 +512,14 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
     }
     if (document.readyState === 'complete') init(); else window.addEventListener('load', init);
   }
-  /* Arbeitsblatt 「내 이야기」: 학생들이 나눈 대화를 적는 텍스트 박스 (챕터 안에서 실행).
+  /* Arbeitsblatt 「내 이야기」: 학생이 자기가 말한 문장을 적는 텍스트 박스 (챕터 안에서 실행).
      - Teil 1 핵심 문형마다 있는 「내 이야기」 단계(.a5-step, 제목이 「내 이야기」)의 안내 상자(.a5-me) 맨 아래에 박스를 하나씩 넣는다.
        Teil 2의 2회전은 학습지를 보지 않고 말하는 활동이라 넣지 않는다.
      - 박스 높이는 박스 안에 깔아 둔 보이지 않는 같은 글(.soda-me-m)이 정한다. 글이 길어지면 박스가 아래로 커진다.
      - 쓴 글은 localStorage 'soda-me|<학습지 머리말>|<제목>'에 {박스 번호: 글}로 저장한다. 챕터의 답안 저장값과 섞지 않으며,
        학습 포탈 동기화(sync.js)가 이 값도 서버에 올린다.
      - 「답안 지우기」에서 확인을 누르면 이 박스들도 비운다.
-     - Teil 1 안내의 「쓰는 칸은 없습니다.」는 화면에서 숨긴다. 인쇄에서는 대화를 적은 박스가 하나도 없을 때만 그대로 찍는다.
+     - Teil 1 안내의 「쓰는 칸은 없습니다.」는 화면에서 숨긴다. 인쇄에서는 글을 적은 박스가 하나도 없을 때만 그대로 찍는다.
      - 인쇄: 글을 쓴 박스만 글을 찍고 빈 박스는 찍지 않는다. 빈 학습지의 인쇄 배치는 그대로다. */
   function sodaMe() {
     if (window.__sodaMe) return; window.__sodaMe = 1;
@@ -566,14 +566,14 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
         var t = document.createElement('textarea'), m = document.createElement('div');
         var b = { el: el, w: w, t: t, mt: document.createTextNode('') };
         el.className = 'soda-me'; lab.className = 'soda-me-l'; w.className = 'soda-me-w'; t.className = 'soda-me-t'; m.className = 'soda-me-m';
-        t.id = 'soda-me-t' + i; lab.htmlFor = t.id; lab.textContent = '대화 적기';
+        t.id = 'soda-me-t' + i; lab.htmlFor = t.id; lab.textContent = '내 문장 적기';
         m.setAttribute('aria-hidden', 'true');
         t.rows = 3;
         t.setAttribute('lang', 'de');
         t.setAttribute('autocomplete', 'off');
         t.setAttribute('autocapitalize', 'sentences');
         t.setAttribute('spellcheck', 'false');
-        t.setAttribute('placeholder', '한 사람의 말을 한 줄에 적습니다.');
+        t.setAttribute('placeholder', '내가 말한 문장을 적습니다.');
         t.value = typeof saved[i] === 'string' ? saved[i] : '';
         m.appendChild(b.mt); w.appendChild(t); w.appendChild(m); el.appendChild(lab); el.appendChild(w);
         me.appendChild(el);
@@ -582,7 +582,7 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
         t.addEventListener('input', function () { mirror(b); flag(); fit(b); save(); });
       });
       flag();
-      /* Teil 1 안내의 「쓰는 칸은 없습니다.」: 화면에서는 숨기고, 인쇄에서는 대화를 적은 박스가 없을 때만 찍는다 */
+      /* Teil 1 안내의 「쓰는 칸은 없습니다.」: 화면에서는 숨기고, 인쇄에서는 글을 적은 박스가 없을 때만 찍는다 */
       try {
         var S = '쓰는 칸은 없습니다.';
         Array.prototype.forEach.call(A.querySelectorAll('[data-a5="t1"] .a5-intro'), function (p) {
@@ -621,7 +621,7 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
     }
     if (document.readyState === 'complete') init(); else window.addEventListener('load', init);
   }
-  /* 「내 이야기」 대화 박스: 화면에서는 학습지의 적는 박스(.a5-box)와 같은 모양. 인쇄에서는 글을 쓴 박스만 글을 찍는다 */
+  /* 「내 이야기」 박스: 화면에서는 학습지의 적는 박스(.a5-box)와 같은 모양. 인쇄에서는 글을 쓴 박스만 글을 찍는다 */
   var ME_CSS = [
     '#v-arb .ab5 .soda-me-o{display:none}',
     '#v-arb .ab5 .soda-me{margin-top:10px;padding-top:10px;border-top:1px dashed var(--sand,#DECDB0)}',
