@@ -1385,7 +1385,8 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
      - 학생용(기본): 문항마다 있던 「정답」 버튼과 정답, 위쪽 「정답 보기」 버튼, 교사용 메모 · 수업 진행 · 말하기 과제의 제안 예를 뺀다.
        Teil 1 돌아가며 말하기 문항마다 답을 적는 칸(.soda-aw)을 넣는다. Teil 3 문법 문항은 빈칸 · 적는 칸이 이미 있어 그대로 두고,
        적을 곳이 없는 문항에만 칸을 넣는다. Teil 1 안내의 「쓰는 칸은 없습니다.」는 「답은 문항 아래 칸에 적습니다.」로 바꾼다.
-       적은 답은 localStorage 'soda-ans|<학습지 머리말>|<제목>'에 {칸 이름: 글}로 저장하고(칸 이름 t1-문형-문항, t3-목록-문항),
+       적은 답은 localStorage 'soda-ans|<학습지 머리말>|<제목>'에 {칸 이름: 글}로 저장하고(칸 이름 t1-문형-문항, t3-목록-문항.
+       문항에 data-k 가 있으면 그 이름을 쓴다 — 6판(2026-12-19)에서 문항을 줄이면서 남은 문항이 예전 칸 이름을 그대로 갖게 했다),
        학습 포탈 동기화(sync.js)가 이 값도 서버에 올린다. 「답안 지우기」에서 확인을 누르면 이 칸들도 비운다.
        인쇄: 적은 칸은 글을, 빈 칸은 손으로 쓸 줄을 찍는다.
        정답은 화면에서 감추기만 하는 것이 아니라 Arbeitsblatt 부분(<section id="v-arb">)에서 뺀 뒤에 챕터 본문으로 넣는다(stuStage).
@@ -1464,7 +1465,7 @@ function sodaScrypt(pw, salt, N, r, p, dkLen, subtle) {
           var c = kid(li, 'a5-cue');
           if (!c) return;
           if (c.classList.contains('soda-c1')) c.classList.add('soda-np');
-          if (!c.querySelector('.soda-aw')) c.appendChild(box(d, 't1-' + k + '-' + i, '문형 ' + (k + 1) + ' · ' + (i + 1) + '번 답'));
+          if (!c.querySelector('.soda-aw')) c.appendChild(box(d, li.getAttribute('data-k') || 't1-' + k + '-' + i, '문형 ' + (k + 1) + ' · ' + (i + 1) + '번 답'));
         });
       });
       each(A.querySelectorAll('ol.a5-gram'), function (ol, k) {
