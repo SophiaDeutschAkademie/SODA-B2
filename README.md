@@ -2,7 +2,7 @@
 
 주소: https://sophiadeutschakademie.github.io/SODA-B2/ (학습 포탈의 「학습 진행하기」에서 엽니다)
 
-Sophia Deutsch Akademie B2 과정 웹앱입니다. 챕터 20개가 비밀번호로 잠겨 있습니다.
+Sophia Deutsch Akademie B2 과정 웹앱입니다. 챕터 21개가 비밀번호로 잠겨 있습니다.
 
 - `index.html`: 챕터 목록과 설정만 있습니다. 화면과 동작은 네 과정(A2 · B1 · B2 · C1)이 함께 쓰는 [SODA-LERNPORTAL의 kurs/ 폴더](https://github.com/SophiaDeutschAkademie/SODA-LERNPORTAL/tree/main/kurs)에 있습니다.
 - `NN text.bin`: 잠긴 챕터 본문. 나머지 `NN ….bin`은 음원입니다.
